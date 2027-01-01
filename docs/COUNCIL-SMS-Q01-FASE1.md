@@ -1,0 +1,11 @@
+# SMS-Q01 · Fase 1: quota centralizzata
+
+Vittorio Zacca, proprietario; Dot, responsabile e coordinatore. Candidato intermedio isolato `6b3178ee945abda9d54973f71b18629ec85879fd`, baseline pubblica `b15d35bce2baccc9437a7d658032baa92469931d`. Non è una release: limiti 1/60 s, 5/h mobile e schema 2 restano invariati. Nessun aggiornamento al Raspberry.
+
+## Contributi e riscontri
+
+- Codex, implementazione: `RouterClient.send_sms` richiede prenotazione e settlement, non mantiene più una seconda deque con soglie duplicate. Tutti gli ingressi produttivi convergono su `AttemptBudget`. [Referto individuale](SMS-Q01-FASE1-REFERTO-CODEX.md), distinguendo il diagnostico locale dal gate Core.
+- Claude Code, revisione indipendente: GO statico per il solo refactor, nessun P0/P1/P2. Cinque P3: perdita di difesa volatile in caso di manipolazione simultanea a caldo dei file del ledger; precedenza delle diagnosi più specifiche; script mutazioni fuori dal gate CI; caso plancia da aggiungere alla prova unitaria di quota comune; contratto callback interno ancora strutturale. Inoltre prova di concorrenza da rendere sensibile alla sovrapposizione reale. Non sono stati eseguiti test dal revisore.
+- Dot, coordinamento/verifiche: conferma del commit e del diff, esecuzione indipendente del gate Core 2026.12.4 ARM64 isolato senza rete, sorgente sola lettura: **316/316 scenari** (309 precedenti preservati + 7 nuovi), zero skip, **7/7** Core runtime, **1985/1985 istruzioni e 668/668 rami**, zero esclusioni; **6/6 mutazioni** rilevate. JavaScript sul Mac, Chromium, 100/100 scenari: 1119/1119 istruzioni, 881/881 rami, 143/143 funzioni, 794/794 linee, zero esclusioni. Frontend identico al baseline.
+
+La decisione del coordinatore è GO esclusivamente come fase intermedia. Le P3 saranno trattate nella fase 2 comprendente profili, quota su 24 h, migrazione e recupero; nessuna modifica alle garanzie di TLS, TOTP, autorizzazioni e capacità. Il proprietario ha inoltre approvato lo studio e l'implementazione del polling automatico facoltativo e la revisione completa delle traduzioni e della documentazione per la prossima versione. Non sono stati effettuati SMS, cancellazioni, collaudi hardware o sessioni extra a pagamento.
