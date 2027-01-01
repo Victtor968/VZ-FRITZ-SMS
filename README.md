@@ -42,6 +42,10 @@ La presenza della funzione SMS nel router non garantisce da sola che gli stessi 
 - Osservazione automatica SMS facoltativa in sviluppo Q02, disattivata per impostazione iniziale, con lettura abilitata e intervalli 15/30/60 minuti. Il polling genera un evento per le automazioni, non aggiorna automaticamente il registro visibile: usa **Carica messaggi / Ricarica** per consultarlo. [Guida e limiti del polling](docs/POLLING-SMS-Q02.md). HTTPS con pinning del certificato, account dedicato, PBKDF2 v2 e TOTP. Nessun fallback HTTP o retry automatico degli invii.
 - Sviluppo Q01/Q02, quota persistente v5: Prudente (1/min, 5/ora, 20/24h) o Domotica (1/min, 12/ora, 30/24h), finestre mobili; età monotona persistita, disponibilità in base alla quota anche dopo riavvio e correzione oraria; transizione da registro solo orario di 24 ore con 5/ora e tetto giornaliero sui tentativi noti; durante una precedente attesa v3, gli ID mancanti contribuiscono alle finestre di quota con l’età minima provata, consentendo l’invio quando c’è capacità residua. Limite conservativo di registro a 100; avviso da 90. Non è garanzia di gratuità; i costi dipendono dal piano SIM.
 
+## Ti è utile VZ FRITZ SMS?
+
+Se il progetto ti è utile, puoi lasciargli una ⭐ su [GitHub](https://github.com/Victtor968/VZ-FRITZ-SMS). Un [riscontro nei ticket](https://github.com/Victtor968/VZ-FRITZ-SMS/issues) aiuta a verificare altri modelli: indica modello, revisione hardware, FRITZ!OS, versione di Home Assistant e quali funzioni hai provato, anche quando funzionano. Non includere numeri di telefono, testi SMS, credenziali, certificati o registri non anonimizzati. Grazie!
+
 ## Inizia qui
 
 1. Leggi la [guida illustrata passo passo](docs/Manuale.md) e prepara il router, il certificato pubblico e l'autenticatore.

@@ -26,6 +26,10 @@ Router SMS functionality alone does not establish that the same endpoints, authe
 
 *Synthetic illustration, not a test screenshot.*
 
+## Is VZ FRITZ SMS useful to you?
+
+If you find the project useful, consider giving it a ⭐ on [GitHub](https://github.com/Victtor968/VZ-FRITZ-SMS). [Feedback in the issue tracker](https://github.com/Victtor968/VZ-FRITZ-SMS/issues) helps us verify more models: include the model, hardware revision, FRITZ!OS version, Home Assistant version and the features you tested, including successful results. Please do not include phone numbers, SMS contents, credentials, certificates or unredacted logs. Thank you!
+
 - [Installation, upgrade and removal](docs/en/INSTALL.md)
 - [Step-by-step user manual](docs/en/Manual.md)
 - [FAQ and troubleshooting](docs/en/FAQ.md)
