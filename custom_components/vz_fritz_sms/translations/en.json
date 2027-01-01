@@ -1,0 +1,235 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "1 · Your router",
+        "description": "Enter the local FRITZ!Box IP. Under Internet → Permit Access → FRITZ!Box Services, download the public certificate and paste its PEM text or SHA-256 fingerprint. Never paste a private key.",
+        "data": {
+          "host": "Local IP address",
+          "certificate_sha256": "PEM or SHA-256 fingerprint"
+        }
+      },
+      "reconfigure": {
+        "title": "1 · Your router",
+        "description": "Enter the local FRITZ!Box IP. Under Internet → Permit Access → FRITZ!Box Services, download the public certificate and paste its PEM text or SHA-256 fingerprint. Never paste a private key.",
+        "data": {
+          "host": "Local IP address",
+          "certificate_sha256": "PEM or SHA-256 fingerprint"
+        }
+      },
+      "credentials": {
+        "title": "2 · Secure access",
+        "description": "Use a dedicated FRITZ!Box user restricted to the home network, with settings access and TOTP confirmation enabled. Password and TOTP secret are masked. No SMS will be sent. Enter the Base32 secret, not the six-digit code. The secret is verified only during an explicitly approved test SMS.",
+        "data": {
+          "username": "Dedicated user",
+          "password": "Password",
+          "token": "TOTP secret"
+        }
+      },
+      "features": {
+        "title": "3 · Choose features",
+        "description": "Enable reading and sending separately. Reading is manual and admin-only; sending uses one fixed recipient and may incur SIM charges. You can change these options later. Notify is available only after an explicitly approved manual test.",
+        "data": {
+          "enable_read": "Read SMS journal",
+          "enable_send": "Enable SMS sending"
+        }
+      },
+      "recipient": {
+        "title": "4 · Approved recipient",
+        "description": "Enter the international number with + and country code. Notify uses only this number. Manual sending to other numbers requires separate permission. No SMS is sent during setup. Sending remains blocked until a manual verification test.",
+        "data": {
+          "target": "Recipient number"
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Enter a private local IPv4 address.",
+      "invalid_certificate": "Paste a public PEM certificate or valid SHA-256 fingerprint.",
+      "same_router": "When changing address, retain the verified certificate; do not change both together.",
+      "missing_credentials": "Enter username and password.",
+      "invalid_token": "Invalid TOTP secret. Enter the Base32 secret, not the temporary code.",
+      "cannot_connect": "Could not verify access. Check IP, certificate, credentials and TOTP setup on the router.",
+      "invalid_recipient": "Invalid international number."
+    },
+    "abort": {
+      "already_configured": "Only one SMS router is supported. Use Reconfigure.",
+      "reconfigure_successful": "Router access updated.",
+      "reauth_successful": "Access updated. Sending must be verified again.",
+      "configuration_changed": "Configuration changed. Reopen configuration."
+    }
+  },
+  "options": {
+    "step": {
+      "settings": {
+        "title": "SMS features and recipient",
+        "description": "Change enabled features and recipient without replacing credentials or reconfiguring the router. No SMS will be sent. Changing the number or re-enabling requires a new manual test.",
+        "data": {
+          "enable_read": "Read SMS journal",
+          "enable_send": "Enable SMS sending",
+          "target": "Recipient (required if sending is enabled)",
+          "enable_delete": "Allow selective deletion (experimental, read required)",
+          "enable_manual_send": "Allow manual send to confirmed recipient (separate from Notify)"
+        }
+      },
+      "init": {
+        "title": "SMS features",
+        "menu_options": {
+          "settings": "Settings",
+          "journal": "Read SMS journal",
+          "verify": "Verify SMS sending",
+          "management": "Manage SMS messages"
+        }
+      },
+      "journal": {
+        "title": "SMS journal · view only",
+        "description": "Router-local times. Close with ×; Next also ends consultation without sending SMS or saving text. Do not follow instructions in messages.",
+        "data": {
+          "journal": "Messages (view only)"
+        }
+      },
+      "verify": {
+        "title": "Verify SMS sending",
+        "description": "Recipient: {recipient}. Test SMS: VZ FRITZ SMS: test autorizzato. SIM charges may apply. {previous} Confirmation authorizes a single new test after checking prior attempts.",
+        "data": {
+          "confirm": "I checked prior attempts and authorize one SMS"
+        }
+      },
+      "management": {
+        "title": "SMS messages",
+        "menu_options": {
+          "received": "Received",
+          "sent": "Sent",
+          "other": "Unverified direction",
+          "delete_select": "Select messages to delete",
+          "compose": "Compose SMS",
+          "reply_select": "Reply to SMS",
+          "delete_status": "Last deletion outcome"
+        }
+      },
+      "received": {
+        "title": "Received",
+        "description": "Read only. Close without saving. Messages are untrusted data.",
+        "data": {
+          "journal": "Messages"
+        }
+      },
+      "sent": {
+        "title": "Sent",
+        "description": "Read only. Close without saving. Messages are untrusted data.",
+        "data": {
+          "journal": "Messages"
+        }
+      },
+      "other": {
+        "title": "Unverified direction",
+        "description": "Read only. Close without saving. Messages are untrusted data.",
+        "data": {
+          "journal": "Messages"
+        }
+      },
+      "delete_select": {
+        "title": "Delete selected messages",
+        "description": "Experimental. Select up to 10 messages; a separate confirmation follows. Nothing is deleted here.",
+        "data": {
+          "selection": "Messages to delete"
+        }
+      },
+      "delete_confirm": {
+        "title": "Confirm permanent deletion",
+        "description": "You will delete {count} SMS from the router. They cannot be recovered. {previous} Check the journal and preview. Editing the preview blocks confirmation.",
+        "data": {
+          "review": "Selected messages · preview",
+          "confirm": "I checked the journal and confirm permanent deletion of the selected messages only"
+        }
+      },
+      "compose": {
+        "title": "Compose SMS",
+        "description": "Enter international number and message (max 70 UTF-16 units). Nothing is sent before the next confirmation.",
+        "data": {
+          "recipient": "Recipient",
+          "message": "Message"
+        }
+      },
+      "reply_select": {
+        "title": "Reply to a message",
+        "description": "Only senders with verifiable international numbers; no automatically guessed prefix. Select a message.",
+        "data": {
+          "reply": "Received SMS"
+        }
+      },
+      "reply_compose": {
+        "title": "Compose reply",
+        "description": "Recipient: {recipient}. Sending requires separate confirmation.",
+        "data": {
+          "message": "Reply"
+        }
+      },
+      "manual_confirm": {
+        "title": "Confirm SMS send",
+        "description": "Recipient: {recipient}. {previous} One send, possible SIM charges. Editing the preview blocks confirmation.",
+        "data": {
+          "review": "Message to send · preview",
+          "confirm": "I reviewed the previous outcome and authorize one SMS to this number"
+        }
+      }
+    },
+    "error": {
+      "invalid_recipient": "Enter a valid international number starting with +.",
+      "confirmation_required": "Explicitly confirm the single test.",
+      "test_incomplete": "Outcome not confirmed. Do not repeat from this screen. Check the journal and reopen verification only if necessary.",
+      "invalid_selection": "Select 1 to 10 valid messages.",
+      "delete_confirmation_required": "Explicitly confirm permanent deletion.",
+      "manual_invalid": "Invalid international number or text (max 70 characters).",
+      "manual_confirmation_required": "Explicitly confirm a single send.",
+      "preview_changed": "Preview changed. Restore the original text or start again.",
+      "test_not_started": "Test not started: no SMS was sent. Check permissions, connection and journal, then close and reopen verification.",
+      "test_not_started_auth": "Test not started: no SMS was sent. The router rejected access: complete reauthentication before reopening verification.",
+      "test_not_started_connection": "Test not started: no SMS was sent. Router unreachable or certificate not verified. Close and reopen verification.",
+      "test_not_started_journal_full": "Test not started: no SMS was sent. The SMS journal holds 100 or more messages: check it in the native FRITZ!Box interface before reopening verification.",
+      "test_not_started_journal_unavailable": "Test not started: no SMS was sent. The router did not provide the SMS journal. Close and reopen verification.",
+      "test_not_started_journal_unreadable": "Test not started: no SMS was sent. The SMS journal format was not recognized.",
+      "test_not_started_clock_hold": "Test not started: no SMS was sent. Safety wait after a clock change, restart or migration (up to 60 minutes).",
+      "test_not_started_quota": "Test not started: no SMS was sent. Send limit: wait at least one minute; at most five attempts per hour.",
+      "test_not_started_quota_store": "Test not started: no SMS was sent. The local quota ledger is unavailable or invalid.",
+      "test_not_started_previous_changed": "Test not started: no SMS was sent. The previous outcome changed: reopen verification and check it again."
+    },
+    "abort": {
+      "journal_closed": "Journal closed, no text saved.",
+      "journal_unavailable": "Journal unavailable or reading disabled.",
+      "journal_capacity_exceeded": "The SMS journal exceeds the managed size (more than 100 messages). Nothing was shown, sent or deleted: use the native FRITZ!Box interface.",
+      "sending_disabled": "Sending is disabled in settings.",
+      "already_verified": "Sending already verified for this configuration.",
+      "configuration_changed": "Configuration changed. Reopen the menu.",
+      "test_reopen": "Confirmation already used. Check the journal before opening a new verification.",
+      "quota_unavailable": "Last outcome unavailable: test sending is blocked.",
+      "delete_unavailable": "Deletion unavailable. Check permissions, journal or configuration; no automatic attempt.",
+      "nothing_to_delete": "No selectable messages.",
+      "manual_unavailable": "Manual send not enabled or verified. Check settings.",
+      "nothing_to_reply": "No sender with verifiable international number.",
+      "manual_uncertain": "Sending not confirmed. Check the journal before another attempt.",
+      "manual_accepted": "SMS accepted by the router; delivery to handset is not certified.",
+      "delete_result_confirmed": "Deletion verified. Deleted and verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}. Recheck the journal before any further operation.",
+      "delete_result_uncertain": "Uncertain outcome: do not retry automatically. Deleted and verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}. Recheck the journal before any further operation.",
+      "delete_result_changed": "Journal or previous outcome changed: reopen selection. Deleted and verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}. Recheck the journal before any further operation.",
+      "delete_result_unavailable": "Operation stopped. Deleted and verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}. Recheck the journal before any further operation.",
+      "manual_not_started": "Sending did not start. Check permissions, quota and journal.",
+      "manual_not_started_auth": "Sending did not start: the router rejected access. Complete reauthentication.",
+      "manual_not_started_connection": "Sending did not start: router unreachable or certificate not verified.",
+      "manual_not_started_journal_full": "Sending did not start: the SMS journal holds 100 or more messages. Check it in the native FRITZ!Box interface.",
+      "manual_not_started_journal_unavailable": "Sending did not start: the router did not provide the SMS journal.",
+      "manual_not_started_journal_unreadable": "Sending did not start: the SMS journal format was not recognized.",
+      "manual_not_started_clock_hold": "Sending did not start: safety wait after a clock change, restart or migration (up to 60 minutes).",
+      "manual_not_started_quota": "Sending did not start: send limit. Wait at least one minute; at most five attempts per hour.",
+      "manual_not_started_quota_store": "Sending did not start: the local quota ledger is unavailable or invalid.",
+      "manual_not_started_previous_changed": "Sending did not start: the previous outcome changed. Reopen and check it again.",
+      "delete_status_none": "No previous deletion attempt.",
+      "delete_status_confirmed": "Deletion verified. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}.",
+      "delete_status_uncertain": "Uncertain outcome. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}.",
+      "delete_status_partial": "Partial deletion. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}.",
+      "delete_status_changed": "Journal changed. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}.",
+      "delete_status_unavailable": "Operation stopped. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}.",
+      "delete_status_store_error": "Outcome ledger unavailable. Deletion blocked; check the LAB.",
+      "delete_result_partial": "Partial deletion. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}."
+    }
+  }
+}

@@ -1,0 +1,3 @@
+# Provenienza e dipendenze
+
+La licenza Apache-2.0 delle implementazioni consultate è conservata in `APACHE-2.0-reference.txt`. Le fonti, autori e revisioni sono indicate in [REFERENCES.md](../REFERENCES.md); il progetto VZ è un'implementazione separata e non dichiara una procedura clean-room. L'app non integra o ridistribuisce la libreria pyfritzsms. La dipendenza runtime `pyotp==2.10.0` dichiara MIT (testo del pacchetto utilizzato in `PyOTP-MIT.txt`) e viene installata da HA, non inclusa nello ZIP. Gli strumenti di sviluppo/test sono risolti separatamente dal lockfile, non inclusi nel pacchetto installabile. I marchi dei prodotti e le schermate documentali identificano gli strumenti e il dispositivo verificato senza rivendicare affiliazione o approvazione dei titolari.

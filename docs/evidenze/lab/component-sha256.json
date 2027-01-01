@@ -1,0 +1,20 @@
+{
+  "custom_components/vz_fritz_sms/__init__.py": "917513c5e69ad458e9a5873ac22b54580bb9088450276afc05d82bdde6175b92",
+  "custom_components/vz_fritz_sms/brand/icon.png": "35fbe5e71f965f09545e2553444b48b5d8064a903de3cad5364b0d5306d5a928",
+  "custom_components/vz_fritz_sms/brand/icon@2x.png": "22ec4160d316d68f5c2de463c97e1e9ab48e237a490c33ee0165a2689edd0a80",
+  "custom_components/vz_fritz_sms/budget.py": "fd54382ab7b53bfcdf403c019d6d9dec72f861b023cf2279270c9e4f3e666b9d",
+  "custom_components/vz_fritz_sms/config_flow.py": "10178f100b295a7786f332f0cb47b4890eb0dc31caced480786a2939028bf5e0",
+  "custom_components/vz_fritz_sms/const.py": "43babc7b268d8b76f199dbac91ce05b05ea6651caccb314a20e181b71a70ef8b",
+  "custom_components/vz_fritz_sms/diagnostics.py": "1ef61ff26cce08762ede1ae2fb9fc8c7666946aa11a7f0b29b474dc9e1c42dad",
+  "custom_components/vz_fritz_sms/frontend/vz-sms-host.js": "9b9354759f4703d23649aa192c585f6fbdab9947316f8d5ebe4742f29b2b6e57",
+  "custom_components/vz_fritz_sms/frontend/vz-sms-panel.js": "16e2cacd15c56f1318135a3b271850fe89f4f8eac2a18dcf5bcaf599c63d0801",
+  "custom_components/vz_fritz_sms/manifest.json": "fbdfcc9cc935d145f4ca481fd3b024eed413005356fdc6ac0ff9474c27e63836",
+  "custom_components/vz_fritz_sms/notify.py": "f29849f88d0a7ada7e60d1c64fff019571aa44b29aea4658b4f98c615c5f7d49",
+  "custom_components/vz_fritz_sms/panel_api.py": "1bbe041e9aa0c45b795fe2876729d84f52a8da1ec0c061bfc1b08e5b103dd742",
+  "custom_components/vz_fritz_sms/panel_host.py": "9f2725835b48752e3186edc8e5c574b375f65052439c5874e981309e28f0d2c8",
+  "custom_components/vz_fritz_sms/router.py": "54d844366c6f98f5e93998e5fc7f9efc9616104bc2b9fb856dca05a7f091562e",
+  "custom_components/vz_fritz_sms/services.yaml": "d4e015e37a6250fccbe6caeef318113c2d2b73dfdff9e259cac6eba58633e579",
+  "custom_components/vz_fritz_sms/strings.json": "271c7819935a389ebcc852c2b8a7c200179a7cdc22e0903f1914f558ac99edf4",
+  "custom_components/vz_fritz_sms/translations/en.json": "271c7819935a389ebcc852c2b8a7c200179a7cdc22e0903f1914f558ac99edf4",
+  "custom_components/vz_fritz_sms/translations/it.json": "b17e19816fda318e6efc15d8fab218ae289fa9191ee2a2774b20de6c5a2e16e9"
+}

@@ -1,0 +1,119 @@
+{
+  "source_commit": "9a0a5964096da24979b559c92ac488625721dd7a",
+  "source_hashes_matching": 18,
+  "core": "2026.12.4",
+  "router": "FRITZ!Box 6850 LTE",
+  "firmware": "8.25",
+  "date": "2027-01-01",
+  "timezone": "Europe/Rome",
+  "native_backup_bytes": 550922240,
+  "guard_wait_seconds": 3600,
+  "guard_nominal_end": "06:32:50",
+  "baseline_received": 99,
+  "verified_operations": [
+    {
+      "time": "06:36",
+      "kind": "native_verify",
+      "router_accepted": 1,
+      "iphone_received": 1,
+      "total": 100,
+      "historic_unchanged": true
+    },
+    {
+      "kind": "cancel_preview",
+      "confirmed": false,
+      "total": 100,
+      "warning_persisted": true
+    },
+    {
+      "kind": "delete_native_test",
+      "confirmed": 1,
+      "uncertain": 0,
+      "remaining": 0,
+      "total": 99,
+      "historic_unchanged": true
+    },
+    {
+      "time": "06:39",
+      "kind": "manual_send",
+      "router_accepted": 1,
+      "iphone_received": 1,
+      "total": 100,
+      "historic_unchanged": true
+    },
+    {
+      "kind": "delete_manual_test",
+      "confirmed": 1,
+      "uncertain": 0,
+      "remaining": 0,
+      "total": 99,
+      "historic_unchanged": true
+    },
+    {
+      "time": "06:41",
+      "kind": "demo_off_on_off",
+      "router_accepted": 1,
+      "iphone_received": 1,
+      "extra_off_attempts": 0,
+      "total": 100,
+      "historic_unchanged": true
+    },
+    {
+      "kind": "delete_demo_test",
+      "confirmed": 1,
+      "uncertain": 0,
+      "remaining": 0,
+      "total": 99,
+      "historic_unchanged": true
+    }
+  ],
+  "final": {
+    "received": 99,
+    "outgoing": 0,
+    "read": true,
+    "send": false,
+    "manual": false,
+    "delete": false,
+    "verified_send": false,
+    "demo_helper": "off",
+    "demo_automation": "off",
+    "spook_passed": 111,
+    "spook_total": 111,
+    "spook_active": 0,
+    "spook_ignored": 5,
+    "native_repairs_pending": 0,
+    "attempt_db_quick_check": "ok",
+    "delete_db_quick_check": "ok",
+    "attempts_router_accepted": 3,
+    "iphone_physical_panel": {
+      "status": "observed",
+      "time": "06:55",
+      "scope": "message detail, capacity warning, read-only disabled controls, wrapped long text without visible overflow",
+      "image": "iphone-plancia-dettaglio-redatto.png",
+      "physical_mutative_interaction": false
+    }
+  },
+  "historic_comparison": "visible UI row labels only, compared locally in memory; no private payload export",
+  "score": 85.25,
+  "no_public_release": true,
+  "owner_followup_iphone": {
+    "time_reported": "07:05",
+    "actor": "Vittorio Zacca, owner",
+    "source": "four physical iPhone screenshots and owner confirmation",
+    "baseline_visible": 99,
+    "selection_limit_displayed": 10,
+    "selection_initial": 0,
+    "preview_selected": 2,
+    "confirmed": 2,
+    "uncertain": 0,
+    "remaining": 0,
+    "stale_register_invalidated": true,
+    "later_visible_total": 84,
+    "capacity_warning_absent_after_reload": true,
+    "net_difference": 15,
+    "only_batch_size_verified": 2,
+    "separate_from_dot_checkpoint": true,
+    "visual_scope": "selection, preview, confirmation, server outcome, reload",
+    "other_operations_not_reconstructed": true
+  }
+}

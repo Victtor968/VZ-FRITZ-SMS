@@ -1,0 +1,49 @@
+# Disponibilità di Notify e attesa prudenziale
+
+## Che cosa significa lo stato
+
+L'entità Notify è **indisponibile** quando l'integrazione sa di non poter inviare: attesa prudenziale dell'orologio in corso, registro quota illeggibile o mancante, invio non verificato o disabilitato, credenziali revocate, configurazione in ricarica.
+
+**Disponibile** vuol dire soltanto che, all'ultima lettura locale, nessuno di questi blocchi era noto. Non certifica che il router sia raggiungibile né che un SMS verrà consegnato: non c'è alcun controllo periodico e il router può andare offline tra un tentativo e l'altro.
+
+I limiti ordinari (un tentativo al minuto, cinque all'ora) **non** rendono Notify indisponibile: l'azione risponde con un errore esplicito.
+
+## Attenzione nelle automazioni
+
+Home Assistant **salta senza errore** le entità indisponibili: durante l'attesa `notify.send_message` termina senza eccezione, non contatta il router e non registra tentativi. Il messaggio non viene accodato né recuperato alla scadenza. Prima della correzione la stessa chiamata falliva con un errore.
+
+Per gli avvisi importanti controllare lo stato e prevedere un canale alternativo:
+
+```yaml
+- if: "{{ is_state('notify.sms_fritz_box', 'unavailable') }}"
+  then:
+    - action: persistent_notification.create
+      data:
+        message: "SMS non disponibile: avviso non inviato"
+  else:
+    - action: notify.send_message
+      target:
+        entity_id: notify.sms_fritz_box
+      data:
+        message: "Avviso: controllare Home Assistant"
+```
+
+## Quando viene aggiornato
+
+| Evento | Effetto |
+|---|---|
+| Caricamento o ricarica | Lettura prima dell'attivazione |
+| Esito di un invio Notify, manuale o di prova, anche fallito | Nuova lettura |
+| `vz_fritz_sms.delivery_status` (amministratore) | Nuova lettura |
+| Caricamento plancia amministrativa con Notify verificato | Nuova lettura, anche senza invio manuale |
+| Fine dell'attesa nota | Un solo timer rilegge il registro; se rileva un nuovo salto, riparte un'attesa completa |
+
+Il timer non autorizza invii. `AttemptBudget.reserve()` resta l'unica autorità e ricontrolla tutto a ogni tentativo, anche se lo stato mostrato fosse superato.
+
+Con il registro quota illeggibile non parte alcun timer, perché la durata non è nota. Dopo il ripristino dei file (vedi [ROLLBACK-QUOTA-SMS.md](ROLLBACK-QUOTA-SMS.md)) eseguire `delivery_status` oppure ricaricare l'integrazione. Vale anche per un errore di lettura transitorio: Notify resta indisponibile fino a una di queste azioni.
+
+Un salto d'orologio durante il funzionamento non genera eventi: Notify può restare disponibile fino alla lettura successiva. In quel caso il primo invio viene rifiutato con errore e l'entità diventa indisponibile.
+
+## Contratto per la plancia
+
+La lettura amministrativa della plancia osserva la quota anche se l'invio manuale è disabilitato, purché Notify sia abilitato e verificato. `runtime.clock_hold_seconds()` aggiorna anche Notify, con lo stesso contratto (secondi interi oppure `RouterError`) e senza contatto col router per la sola quota. L'invio manuale non viene abilitato da questa lettura; lettura e cancellazione restano indipendenti.

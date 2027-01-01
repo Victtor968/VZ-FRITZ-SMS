@@ -1,0 +1,20 @@
+{
+  "domain": "vz_fritz_sms",
+  "name": "VZ FRITZ!Box SMS (LAB)",
+  "codeowners": [
+    "@Victtor968"
+  ],
+  "config_flow": true,
+  "documentation": "https://fritz.com/it-it/apps/knowledge-base/FRITZ-Box-6860-5G/4142_ricevere-e-inviare-sms-con-il-fritz-box",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "requirements": [
+    "pyotp==2.10.0"
+  ],
+  "version": "0.5.0",
+  "after_dependencies": [
+    "frontend",
+    "http",
+    "websocket_api"
+  ]
+}

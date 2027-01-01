@@ -1,0 +1,5 @@
+# Verifica browser riproducibile
+
+Sorgenti effettivi del componente (non un mock dell'interfaccia). Il solo backend è un adapter sintetico con richieste registrate; il browser non carica risorse esterne. Gli orologi del sistema e i dispositivi reali non vengono modificati. I test controllano effetti visibili, richieste esatte, revoca, stato e assenza di mutazioni inattese. L'iniezione di errori e tempi del browser consente di riprodurre le corse critiche.
+
+Da questa directory, predisporre le dipendenze fissate nel lockfile (`npm ci --offline` se già in cache); indicare `CHROME_BIN` se il browser non è quello predefinito. `npm test` strumenta i due moduli reali, registra SHA-256 e conteggi, esegue tutte le prove e fallisce anche se istruzioni, funzioni o rami non sono coperti interamente. La variabile `ONLY_TEST` è esclusivamente per diagnosi mirata/mutation test (`ONLY_TEST=... npm run test:partial` dopo strumentazione completa); `npm test` rifiuta qualsiasi filtro: produce report distinti `partial-*`, mai prova di copertura aggregata. Non unire misure di commit diversi. Un browser headless non sostituisce il collaudo visuale di Core né un iPhone fisico.

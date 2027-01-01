@@ -1,0 +1,328 @@
+"""Notify availability follows the known quota hold: real Core, SQLite and loop timers.
+
+Only wall/monotonic values are synthetic, so an hour is not waited for. Expiry
+tests leave one second of hold and let the real event-loop timer fire.
+"""
+import asyncio
+from pathlib import Path
+import time
+from unittest.mock import patch
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import Context
+from homeassistant.exceptions import HomeAssistantError
+
+from custom_components import vz_fritz_sms as integration
+from custom_components.vz_fritz_sms.budget import AttemptBudget
+from custom_components.vz_fritz_sms.router import RouterError
+from tests import test_coverage_panel as fixtures
+
+OTHER_BOOT = "00000000-0000-0000-0000-000000000001"
+
+
+class NotifyQuota(fixtures.RealCorePanelTests):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await self.start_frontend()
+        self.store = Path(self.hass.config.path(".storage", "vz_fritz_sms_attempts.sqlite3"))
+
+    # Fixtures -----------------------------------------------------------------
+
+    def seed(self, boot=None):
+        """One settled attempt, written by the production ledger."""
+        self.store.parent.mkdir(exist_ok=True)
+        ledger = AttemptBudget(self.store)
+        if boot:
+            ledger._boot_id = lambda: boot
+        ledger._settle(ledger._reserve(), "not_started")
+
+    async def verified(self):
+        await self.configure()
+        await self.set_options(verified_send=True)
+        self.runtime = self.entry.runtime_data
+        self.eid = self.runtime.notify_entities[-1].entity_id
+        self.admin = Context(user_id=(await self.user("admin")).id)
+        self.runtime.guard("send")  # Any unavailability below is not a permission.
+
+    async def verified_with_clock(self):
+        """Verified, available, one accepted SMS at a controllable time."""
+        await self.verified()
+        self.wall = self.mono = 100000.0
+        self.budget = self.runtime.budget
+        self.budget._clock = lambda: self.wall
+        self.budget._monotonic = lambda: self.mono
+        await self.send()
+        self.assertEqual(len(self.mock.sends), 1)
+        # RouterClient also spaces its own attempts by 60 real seconds, before
+        # reaching the ledger. A real reload gives a new client, same ledger.
+        self.assertTrue(await self.hass.config_entries.async_reload(self.entry.entry_id))
+        self.runtime = self.entry.runtime_data
+        self.assert_available()
+
+    def advance(self, seconds):
+        self.wall += seconds
+        self.mono += seconds
+
+    async def send(self):
+        await self.hass.services.async_call(
+            "notify", "send_message", {"entity_id": self.eid, "message": "LAB"}, blocking=True)
+
+    async def status(self):
+        return await self.hass.services.async_call(
+            integration.DOMAIN, integration.SERVICE_STATUS, {}, blocking=True,
+            return_response=True, context=self.admin)
+
+    async def hold_with_one_second_left(self):
+        self.wall += 7200  # Wall clock jump, monotonic clock unchanged.
+        with self.assertRaisesRegex(HomeAssistantError, "Variazione orologio"):
+            await self.send()
+        self.assert_held(3600)
+        self.advance(3599)
+        self.assertEqual((await self.status())["clock_hold_seconds"], 1)
+        self.assert_held(1)
+
+    # Observations -------------------------------------------------------------
+
+    def timers(self):
+        """Live quota timers of every runtime generation, from the real loop."""
+        return [h for h in self.hass.loop._scheduled if not h.cancelled() and any(
+            getattr(getattr(a, "target", None), "__func__", None) is integration.Runtime.refresh_quota
+            for a in h._args or ())]
+
+    def state(self):
+        return self.hass.states.get(self.eid).state
+
+    def assert_available(self):
+        self.assertNotEqual(self.state(), "unavailable")
+        self.assertEqual(self.timers(), [])
+
+    def assert_held(self, seconds):
+        self.assertEqual(self.state(), "unavailable")
+        timer, = self.timers()
+        remaining = timer.when() - self.hass.loop.time()
+        self.assertLessEqual(remaining, seconds)
+        self.assertGreater(remaining, seconds - 1 if seconds == 1 else seconds - 30)
+
+    def assert_blocked_without_timer(self):
+        self.assertEqual(self.state(), "unavailable")
+        self.assertEqual(self.timers(), [])
+
+    async def until(self, condition):
+        async with asyncio.timeout(5):
+            while not condition():
+                await asyncio.sleep(.01)
+
+    async def assert_native_call_is_skipped(self):
+        """Core skips an unavailable entity: no error, no router call, no attempt."""
+        calls, attempts = len(self.mock.calls), self.store.read_bytes() if self.store.exists() else None
+        await self.send()
+        self.assertEqual(len(self.mock.calls), calls)
+        self.assertEqual(self.store.read_bytes() if self.store.exists() else None, attempts)
+
+    # Startup ------------------------------------------------------------------
+
+    async def test_startup_without_hold_is_available(self):
+        self.seed()
+        await self.verified()
+        self.assert_available()
+
+    async def test_startup_after_reboot_is_unavailable_with_one_timer(self):
+        self.seed(OTHER_BOOT)
+        await self.verified()
+        self.assert_held(3600)
+        await self.assert_native_call_is_skipped()
+        self.assertTrue(await self.runtime.read_journal())  # Reading is unaffected.
+        # Reload neither resets the durable hold nor leaves the old timer behind.
+        self.assertTrue(await self.hass.config_entries.async_reload(self.entry.entry_id))
+        self.assertIsNot(self.entry.runtime_data, self.runtime)
+        self.assert_held(3600)
+
+    async def test_startup_with_lost_store_is_unavailable_without_timer(self):
+        self.seed()
+        self.store.unlink()
+        await self.verified()
+        self.assert_blocked_without_timer()
+        await self.assert_native_call_is_skipped()
+        self.assertFalse(self.store.exists())
+
+    # Expiry -------------------------------------------------------------------
+
+    async def test_hold_expiry_restores_notify_and_sending(self):
+        await self.verified_with_clock()
+        await self.hold_with_one_second_left()
+        await self.assert_native_call_is_skipped()
+        calls = len(self.mock.calls)
+        self.advance(1)
+        self.assertEqual(self.state(), "unavailable")  # Only the timer may restore it.
+        await self.until(lambda: self.state() != "unavailable")
+        self.assertEqual(len(self.mock.calls), calls)  # No router probe on expiry.
+        self.assert_available()
+        await self.send()
+        self.assertEqual(len(self.mock.sends), 2)
+
+    async def test_new_jump_at_expiry_starts_a_new_hold(self):
+        await self.verified_with_clock()
+        await self.hold_with_one_second_left()
+        old, = self.timers()
+        self.advance(1)
+        self.wall += 7200
+        await self.until(lambda: self.timers() and self.timers() != [old])
+        self.assert_held(3600)
+        self.assertEqual(len(self.mock.sends), 1)
+
+    async def test_store_lost_at_expiry_stays_unavailable(self):
+        await self.verified_with_clock()
+        await self.hold_with_one_second_left()
+        self.store.write_bytes(b"bad sqlite")
+        with self.assertLogs(integration.__name__, "WARNING"):
+            await self.until(lambda: not self.timers() and not self.runtime._quota_lock.locked()
+                             and self.runtime._cancel_hold is None)
+        self.assert_blocked_without_timer()
+
+    # Outcomes -----------------------------------------------------------------
+
+    async def test_store_error_on_send_then_admin_read_after_repair(self):
+        await self.verified_with_clock()
+        good = self.store.read_bytes()
+        self.store.write_bytes(b"bad sqlite")
+        with self.assertRaisesRegex(HomeAssistantError, "non disponibile"):
+            await self.send()
+        self.assert_blocked_without_timer()
+        await self.assert_native_call_is_skipped()
+        with self.assertRaisesRegex(HomeAssistantError, "non disponibile"):
+            await self.status()
+        self.assert_blocked_without_timer()
+        self.assertEqual(self.store.read_bytes(), b"bad sqlite")
+        self.store.write_bytes(good)
+        await self.status()
+        self.assert_available()
+        self.assertEqual(len(self.mock.sends), 1)
+
+    async def test_rate_limit_is_an_explicit_error_not_a_hold(self):
+        await self.verified_with_clock()
+        with self.assertRaisesRegex(HomeAssistantError, "almeno un minuto"):
+            await self.send()
+        self.assert_available()
+
+    async def test_manual_send_outcome_updates_notify(self):
+        await self.verified_with_clock()
+        await self.set_options(enable_manual_send=True)
+        previous = await self.budget.status()
+        self.wall += 7200
+        with self.assertRaisesRegex(RouterError, "Variazione orologio"):
+            await self.entry.runtime_data.send_manual(
+                fixtures.TARGET, "LAB", (previous["attempt_id"], previous["last_outcome"]))
+        self.assert_held(3600)
+
+    async def test_stale_available_state_never_bypasses_the_ledger(self):
+        await self.verified_with_clock()
+        self.wall += 7200  # Not observed yet: the entity is still available.
+        self.assert_available()
+        with self.assertRaisesRegex(HomeAssistantError, "Variazione orologio"):
+            await self.send()
+        self.runtime.quota_available = True  # Even a wrong mirror authorizes nothing.
+        with self.assertRaisesRegex(HomeAssistantError, "attesa prudenziale"):
+            await self.send()
+        self.assertEqual(len(self.mock.sends), 1)
+
+    # Concurrency, revocation, cleanup -----------------------------------------
+
+    async def test_concurrent_reads_keep_one_timer(self):
+        await self.verified_with_clock()
+        self.wall += 7200
+        holds = await asyncio.gather(*(self.runtime.clock_hold_seconds() for _ in range(8)))
+        self.assertEqual(set(holds), {3600})
+        self.assert_held(3600)
+
+    async def test_old_callback_cannot_touch_its_successor(self):
+        await self.verified_with_clock()
+        await self.hold_with_one_second_left()
+        original = self.budget.clock_hold_seconds
+        entered, release = asyncio.Event(), asyncio.Event()
+        stale = []
+
+        async def paused():
+            hold = await original()
+            if not entered.is_set():
+                stale.append(hold)
+                entered.set()
+                await release.wait()
+            return hold
+
+        old = self.runtime
+        with patch.object(self.budget, "clock_hold_seconds", paused):
+            await asyncio.wait_for(entered.wait(), 5)  # Really entered by the timer.
+            self.advance(1)
+            # The options listener reloads and retires `old`. Do not use
+            # async_block_till_done: it would wait for the suspended callback.
+            self.hass.config_entries.async_update_entry(
+                self.entry, options={**self.entry.options, "enable_manual_send": True})
+            await self.until(lambda: getattr(self.entry, "runtime_data", old) is not old
+                             and self.entry.runtime_data.active)
+            self.assertTrue(old._quota_lock.locked())  # Still suspended.
+            self.assert_available()
+            release.set()
+            await self.until(lambda: not old._quota_lock.locked())
+        self.assertEqual(stale, [1])  # It carried a hold and would have re-armed.
+        self.assert_available()
+        self.assertFalse(old.quota_available)
+        calls = len(self.mock.calls)
+        await old.refresh_quota()  # A callback starting after revocation.
+        self.assert_available()
+        self.assertEqual(len(self.mock.calls), calls)
+
+    async def test_unload_and_failed_unload_cancel_timer(self):
+        self.seed(OTHER_BOOT)
+        await self.verified()
+        self.assert_held(3600)
+        with patch.object(self.hass.config_entries, "async_unload_platforms", return_value=False):
+            self.assertFalse(await integration.async_unload_entry(self.hass, self.entry))
+        self.assert_blocked_without_timer()
+        self.assertTrue(await integration.async_unload_entry(self.hass, self.entry))
+        self.assertEqual(self.timers(), [])
+
+    async def test_auth_revocation_cancels_timer(self):
+        self.seed(OTHER_BOOT)
+        await self.verified()
+        self.assert_held(3600)
+        self.runtime.invalidate_auth(self.hass)
+        self.assert_blocked_without_timer()
+        await self.hass.async_block_till_done()
+
+    async def test_setup_failure_after_arming_cancels_timer(self):
+        self.seed(OTHER_BOOT)
+        await self.verified()
+        armed = []
+
+        def fail(*args):
+            armed.extend(self.timers())
+            raise RuntimeError("synthetic listener")
+
+        with patch.object(ConfigEntry, "add_update_listener", fail):
+            self.assertFalse(await self.hass.config_entries.async_reload(self.entry.entry_id))
+        self.assertEqual(len(armed), 1)
+        self.assertEqual(self.timers(), [])
+
+
+    async def test_panel_load_notify_only_observes_hold_without_sending(self):
+        await self.verified_with_clock()
+        self.assertFalse(self.entry.options.get('enable_manual_send', False))
+        self.wall += 7200
+        controller = integration._state(self.hass)['panel_controller']
+        owner = type('Owner', (), {'user': await self.hass.auth.async_get_user(self.admin.user_id), 'subscriptions': {}})()
+        sends = list(self.mock.sends)
+        try:
+            result = await controller.load(owner)
+            self.assertEqual(result['clockHoldSeconds'], 3600)
+            self.assertFalse(result['manualEnabled'])
+            self.assertTrue(result['readEnabled'])
+            self.assertFalse(result['quotaUnavailable'])
+            self.assert_held(3600)
+            self.assertEqual(self.mock.sends, sends)
+            await self.assert_native_call_is_skipped()
+        finally:
+            controller._drop(id(owner))
+
+
+if __name__ == "__main__":
+    fixtures.unittest.main()

@@ -1,0 +1,9 @@
+# Riferimenti e provenienza tecnica
+
+Durante lo studio del protocollo SMS del FRITZ!Box sono state consultate pubblicamente le implementazioni [hafritzsms](https://github.com/mback2k/hafritzsms) di Marc Hoersken, snapshot `b8a2eb5b21bd2a47996376be654ed4b87494db75` (0.2.1), e [pyfritzsms](https://github.com/mback2k/pyfritzsms), snapshot `c5c51014ed3177591295080df3444982071fd5df` (0.1.4). Entrambi dichiarano Apache-2.0; la licenza di riferimento è conservata in [legal/APACHE-2.0-reference.txt](legal/APACHE-2.0-reference.txt). Questi riferimenti hanno permesso di comprendere il contratto delle richieste SMS; non sono attribuiti come autori del codice VZ. Non si dichiara una procedura clean-room certificata. La libreria pyfritzsms non è incorporata né usata come dipendenza; VZ usa un'implementazione separata con HTTPS pinning, verifiche esplicite, registro e cancellazione selettiva.
+
+Il confronto testuale nella fase LAB ha esaminato 25 coppie di file Python senza rilevare sequenze identiche di almeno tre righe non vuote consecutive. È una misura limitata, non certificazione giuridica di indipendenza. Le differenze, i limiti e le prove del candidato VZ sono documentati nel [rapporto LAB](docs/RAPPORTO-LAB.md).
+
+Dipendenza runtime: [PyOTP 2.10.0](https://github.com/pyauth/pyotp), MIT, installata da Home Assistant; testo di licenza del pacchetto effettivamente verificato in [legal/PyOTP-MIT.txt](legal/PyOTP-MIT.txt). Strumenti di sviluppo, browser e test sono dipendenze esterne non incluse nello ZIP dell'integrazione.
+
+Riferimenti di piattaforma: [Home Assistant developer documentation](https://developers.home-assistant.io/), [FRITZ!Box 6850 LTE: conferma addizionale](https://uk.fritz.com/service/knowledge-base/dok/FRITZ-Box-6850-LTE/3282_Extra-confirmation-to-configure-certain-functions/), [Apache License 2.0](https://apache.org/licenses/LICENSE-2.0). I marchi dei prodotti appartengono ai rispettivi titolari; il progetto è indipendente.

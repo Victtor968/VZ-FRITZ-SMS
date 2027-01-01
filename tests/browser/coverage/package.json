@@ -1,0 +1,14 @@
+{
+  "name": "vz-fritz-sms-qa",
+  "private": true,
+  "version": "0.0.0",
+  "dependencies": {
+    "istanbul-lib-coverage": "3.2.2",
+    "istanbul-lib-instrument": "6.0.3",
+    "playwright": "1.63.0"
+  },
+  "scripts": {
+    "test": "node full-gate.cjs",
+    "test:partial": "node functional.mjs output --partial"
+  }
+}

@@ -1,0 +1,1080 @@
+<!doctype html>
+<html lang="it" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>VZ FRITZ SMS · Anteprima LAB</title>
+<style>
+:root {
+  color-scheme:dark; --primary-background-color:#101820; --card-background-color:#17232e;
+  --secondary-background-color:#1d3040; --primary-text-color:#edf3f8; --secondary-text-color:#aabfce;
+  --divider-color:#354958; --primary-color:#85c9f1; --success-color:#a4d6b1;
+  --warning-color:#f0c47e; --error-color:#f3a5a5;
+}
+:root[data-theme="light"] {
+  color-scheme:light; --primary-background-color:#eff3f6; --card-background-color:#fff;
+  --secondary-background-color:#e8f2f8; --primary-text-color:#1d2933; --secondary-text-color:#526474;
+  --divider-color:#c5d1db; --primary-color:#176eaa; --success-color:#247744;
+  --warning-color:#8b5510; --error-color:#ae2828;
+}
+* {box-sizing:border-box}
+body {margin:0;background:var(--primary-background-color);color:var(--primary-text-color);font:15px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.labbar {max-width:1456px;margin:auto;padding:12px clamp(12px,2.4vw,28px);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--divider-color)}
+.labname {display:grid;gap:2px}.labname strong {font-size:15px}.labname small {color:var(--secondary-text-color)}
+.labbar label {display:grid;gap:4px;font-size:12px;color:var(--secondary-text-color)}
+.labbar select,.labbar button {font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;min-height:44px;padding:8px 10px;max-width:100%}
+.labbar select {font-size:14px}
+.lab-controls {display:flex;gap:8px;flex-wrap:wrap;align-items:end;min-width:0}
+.labbar :focus-visible {outline:3px solid var(--primary-color);outline-offset:2px}
+@media(max-width:720px){.lab-controls{width:100%}.lab-controls label{flex:1;min-width:130px}.lab-controls select{width:100%}}
+</style>
+</head>
+<body>
+<header class="labbar">
+  <div class="labname"><strong>VZ FRITZ SMS / LAB</strong><small>Solo dati sintetici · nessuna rete</small></div>
+  <div class="lab-controls">
+    <label>Tema<select id="theme"><option value="dark">Scuro</option><option value="light">Chiaro</option></select></label>
+    <label>Prossimo esito simulato<select id="scenario">
+      <option value="success">Confermato</option><option value="uncertain">Incerto</option>
+      <option value="rejected">Rifiutato</option><option value="throw">Risposta assente</option>
+    </select></label>
+    <label>Profilo mock<select id="profile">
+      <option value="all">Completo</option><option value="readonly">Sola lettura</option>
+      <option value="noread">Lettura disabilitata</option><option value="empty">Registro vuoto</option>
+      <option value="loaderror">Errore caricamento</option>
+    </select></label>
+  </div>
+</header>
+<vz-sms-panel id="panel"></vz-sms-panel>
+<script type="module">
+/**
+ * VZ FRITZ SMS — frontend for HA panel_custom (LAB).
+ * No HA services, network, persistence or implicit loads. Inject an adapter
+ * via the property "adapter". The adapter/server owns authorization, token
+ * lifetime, atomic confirmation and the authoritative register.
+ */
+const MAX_TEXT = 70;
+const MAX_DELETE = 10;
+const E164 = /^\+[1-9]\d{1,14}$/;
+const directions = new Set(['incoming', 'outgoing', 'unknown']);
+const goodStatuses = new Set(['success', 'confirmed', 'ok', 'sent', 'deleted']);
+const confirmedFor = (kind,status) => ['success','confirmed','ok',kind === 'send' ? 'sent' : 'deleted'].includes(status);
+const failedStatuses = new Set(['failed', 'rejected', 'denied', 'cancelled', 'canceled']);
+const textOf = value => typeof value === 'string' ? value : '';
+const countOf = value => Array.isArray(value) ? value.length :
+  Number.isSafeInteger(value) && value >= 0 ? value : null;
+const statusOf = value => textOf(value).toLowerCase().trim();
+const hasToken = value => value !== null && value !== undefined && value !== '';
+const numberOK = value => typeof value === 'string' && E164.test(value);
+const messageValid = value => Boolean(value && typeof value.key === 'string' &&
+  value.key.length && directions.has(value.direction) &&
+  ['sender', 'recipient', 'date', 'text'].every(k => typeof value[k] === 'string'));
+const snapshot = value => Object.freeze({
+  key: value.key, direction: value.direction, sender: value.sender,
+  recipient: value.recipient, date: value.date, text: value.text
+});
+const sameMessage = (a, b) => !!a && !!b &&
+  ['key', 'direction', 'sender', 'recipient', 'date', 'text'].every(k => a[k] === b[k]);
+const peer = m => m.direction === 'incoming' ? (m.sender || 'Mittente sconosciuto') :
+  m.direction === 'outgoing' ? (m.recipient || 'Destinatario sconosciuto') :
+  (m.sender || m.recipient || 'Contatto sconosciuto');
+const directionLabel = m => ({incoming:'Ricevuto', outgoing:'Inviato', unknown:'Direzione sconosciuta'})[m.direction];
+const dateLabel = value => {
+  // Only interpret timezone-qualified ISO dates; leave other server dates intact.
+  if (/^\d{4}-\d\d-\d\dT\d\d:\d\d.*(?:Z|[+-]\d\d:\d\d)$/.test(value)) {
+    const d = new Date(value);
+    if (!Number.isNaN(d.getTime())) return new Intl.DateTimeFormat('it-IT', {
+      dateStyle: 'medium', timeStyle: 'short'
+    }).format(d);
+  }
+  return value || 'Data non disponibile';
+};
+function el(tag, cls, value) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (value !== undefined) node.textContent = value;
+  return node;
+}
+function append(parent, ...children) { parent.append(...children.filter(Boolean)); return parent; }
+function button(label, fn, opts = {}) {
+  const b = el('button', opts.kind || 'secondary', label);
+  b.type = opts.type || 'button';
+  b.disabled = Boolean(opts.disabled);
+  if (opts.focus) b.dataset.focus = opts.focus;
+  if (opts.label) b.setAttribute('aria-label', opts.label);
+  if (fn) b.addEventListener('click', fn);
+  return b;
+}
+function field(label, control, hint) {
+  const wrapper = el('div', 'field');
+  const lab = el('label', '', label);
+  lab.htmlFor = control.id;
+  append(wrapper, lab, control);
+  if (hint) {
+    const desc = el('div', 'muted small', hint);
+    desc.id = control.id + '-hint';
+    control.setAttribute('aria-describedby', desc.id);
+    wrapper.append(desc);
+  }
+  return wrapper;
+}
+function validMessages(values) {
+  if (!Array.isArray(values)) throw new Error('Invalid messages');
+  const result = new Map();
+  for (const value of values) {
+    if (!messageValid(value) || result.has(value.key)) throw new Error('Invalid or duplicate key');
+    result.set(value.key, snapshot(value));
+  }
+  return result;
+}
+function registerSummary(value) {
+  if (!value || typeof value !== 'object') return null;
+  const summary = {
+    status: textOf(value.status), confirmed: countOf(value.confirmed),
+    uncertain: countOf(value.uncertain), remaining: countOf(value.remaining)
+  };
+  return summary.status || [summary.confirmed,summary.uncertain,summary.remaining].some(v => v !== null)
+    ? Object.freeze(summary) : null;
+}
+function registerText(value) {
+  if (!value) return 'Non disponibile';
+  const parts = [];
+  if (value.status) parts.push('Stato: ' + value.status);
+  if (value.confirmed !== null) parts.push('Confermati: ' + value.confirmed);
+  if (value.uncertain !== null) parts.push('Incerti: ' + value.uncertain);
+  if (value.remaining !== null) parts.push('Rimanenti: ' + value.remaining);
+  return parts.join(' · ') || 'Non disponibile';
+}
+function uncertainRegister(value) {
+  if (!value) return false;
+  const s = statusOf(value.status);
+  return value.uncertain > 0 || Boolean(s && !goodStatuses.has(s) && !failedStatuses.has(s));
+}
+
+const CSS = `
+:host {
+  display:block; min-width:0; color:var(--primary-text-color,#e6edf5);
+  --vz-bg:var(--primary-background-color,#101820);
+  --vz-surface:var(--card-background-color,#17232e);
+  --vz-text:var(--primary-text-color,#e6edf5);
+  --vz-muted:var(--secondary-text-color,#acbac8);
+  --vz-border:var(--divider-color,#344655);
+  --vz-accent:var(--primary-color,#80c4ed);
+  --vz-on-accent:var(--text-primary-color,#0c1720);
+  --vz-positive:var(--success-color,#a5d6b3);
+  --vz-warning:var(--warning-color,#f0c276);
+  --vz-danger:var(--error-color,#f09b9b);
+  font-family:var(--paper-font-body1_-_font-family,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);
+  font-size:15px; line-height:1.45; color-scheme:inherit;
+}
+*, *::before, *::after {box-sizing:border-box}
+.shell {container: vz / inline-size; background:var(--vz-bg); min-width:0; min-height:100%;
+  padding:clamp(12px,2.4vw,28px)}
+.workspace {max-width:1400px; margin:auto; min-width:0}
+header {display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+  margin-bottom:16px}
+h1,h2,h3,p {margin:0; overflow-wrap:anywhere}
+h1 {font-size:clamp(24px,3vw,30px); line-height:1.2; font-weight:690; letter-spacing:-.025em}
+h2 {font-size:19px; line-height:1.35; font-weight:650}
+h3 {font-size:15px; font-weight:650}
+.muted {color:var(--vz-muted)} .small {font-size:13px}
+.actions {display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0}
+button,input,textarea {font:inherit; color:var(--vz-text)}
+button {min-height:44px; min-width:44px; border:1px solid var(--vz-border); border-radius:8px;
+  padding:9px 14px; cursor:pointer; font-weight:600; background:var(--vz-surface);
+  overflow-wrap:anywhere; line-height:1.3}
+button:disabled {opacity:.48; cursor:not-allowed}
+button.primary {background:var(--vz-surface); color:var(--vz-text); border:2px solid var(--vz-accent);
+  background:color-mix(in srgb,var(--vz-accent) 15%,var(--vz-surface))}
+button.danger {border-color:var(--vz-danger); color:var(--vz-danger); background:var(--vz-surface)}
+button.ghost {border-color:transparent; color:var(--vz-accent); background:transparent}
+button:hover:not(:disabled) {box-shadow:inset 0 0 0 1px currentColor}
+:focus-visible {outline:3px solid var(--vz-accent); outline-offset:2px}
+input:not([type=checkbox]),textarea {display:block; width:100%; min-width:0; min-height:44px;
+  border:1px solid var(--vz-border); border-radius:8px; padding:10px 12px;
+  background:var(--vz-bg); font-size:16px; line-height:1.4; color:var(--vz-text); }
+input[type=checkbox] {width:20px; height:20px; flex:0 0 20px; margin:0; accent-color:var(--vz-accent)}
+textarea {resize:vertical; min-height:128px}
+.notice {border:1px solid var(--vz-border); border-left:3px solid var(--vz-border); border-radius:7px;
+  background:var(--vz-surface); padding:12px 14px; margin:0 0 12px; overflow-wrap:anywhere}
+.notice.success {border-left-color:var(--vz-positive)}
+.notice.warning {border-left-color:var(--vz-warning)}
+.notice .small {margin-top:5px}
+.notice-title {font-weight:650}
+.notice.success .notice-title {color:var(--vz-positive)}
+.notice.warning .notice-title {color:var(--vz-warning)}
+.notice p + p {margin-top:5px}
+.notice .actions {margin-top:8px}
+.layout {display:grid; grid-template-columns:minmax(0, .85fr) minmax(0, 1.15fr);
+  gap:14px; align-items:start; min-width:0}
+.pane {background:var(--vz-surface); border:1px solid var(--vz-border); border-radius:12px;
+  min-width:0; overflow:hidden}
+.pane-head {padding:16px; border-bottom:1px solid var(--vz-border); display:grid; gap:12px}
+.pane-top {display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap}
+.search {display:flex; align-items:stretch; gap:8px; flex-wrap:wrap}
+.search input {flex:1 1 130px}
+.search button {flex:0 0 auto}
+.list {max-height: min(65vh,760px); overflow:auto; overscroll-behavior:contain}
+.message-row {display:flex; min-width:0; align-items:stretch; border-bottom:1px solid var(--vz-border)}
+.message-row:last-child {border-bottom:0}
+.message-row.active {background:var(--secondary-background-color,var(--vz-bg))}
+.message-row .open-message {flex:1; min-width:0; padding:13px 15px; border:0; border-radius:0;
+  background:transparent; text-align:left; font-weight:400; display:grid; gap:5px; }
+.message-row.active .open-message {box-shadow:inset 3px 0 var(--vz-accent)}
+.message-row .open-message:focus-visible {outline-offset:-3px}
+.message-line {display:flex; align-items:baseline; gap:8px; justify-content:space-between; min-width:0; flex-wrap:wrap}
+.message-line .peer {font-size:15px; font-weight:670; overflow-wrap:anywhere; min-width:0}
+.message-line .date {font-size:12px; color:var(--vz-muted); overflow-wrap:anywhere}
+.snippet {color:var(--vz-muted); font-size:14px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2;
+  -webkit-box-orient:vertical; overflow-wrap:anywhere; white-space:pre-wrap}
+.direction {font-size:12px; color:var(--vz-muted); font-weight:550}
+.check-target {display:flex; align-items:center; justify-content:center; min-width:44px; min-height:44px;
+  padding:10px; cursor:pointer}
+.check-target:focus-within {outline:2px solid var(--vz-accent); outline-offset:-2px}
+.empty {padding:24px 16px; color:var(--vz-muted); display:grid; gap:6px; min-height:120px; align-content:center}
+.detail {padding:20px; min-height:350px; display:grid; gap:16px; align-content:start; min-width:0}
+.detail .empty {min-height:280px; padding:0}
+.detail-head {display:grid; gap:8px}
+.metadata {display:grid; grid-template-columns:max-content minmax(0,1fr); gap:5px 12px;
+  margin:0; font-size:14px; overflow-wrap:anywhere}
+.metadata dt {color:var(--vz-muted)}
+.metadata dd {margin:0; min-width:0; white-space:pre-wrap; unicode-bidi:plaintext}
+.message-body {padding:16px; background:var(--vz-bg); border:1px solid var(--vz-border);
+  border-radius:8px; white-space:pre-wrap; overflow-wrap:anywhere; unicode-bidi:plaintext; min-width:0}
+.form {display:grid; gap:16px}
+.field {display:grid; gap:6px; min-width:0}
+.field label {font-weight:600}
+.count {justify-self:end; color:var(--vz-muted); font-size:13px}
+.selection {border-top:1px solid var(--vz-border); padding:12px 16px; display:grid; gap:8px}
+.back {display:none; justify-self:start}
+dialog {width:min(560px,calc(100% - 24px)); max-width:100%; max-height:calc(100% - 24px);
+  overflow:auto; border:1px solid var(--vz-border); border-radius:12px; background:var(--vz-surface);
+  color:var(--vz-text); padding:20px; box-shadow:0 10px 30px #0004}
+dialog::backdrop {background:#0b1119b8}
+dialog[open] {display:grid; gap:14px}
+dialog h2 {font-size:21px}
+dialog .message-body {max-height:220px; overflow:auto}
+.preview-list {display:grid; gap:8px; max-height: min(46vh,400px); overflow:auto; padding:2px}
+.preview-item {border:1px solid var(--vz-border); border-radius:8px; padding:12px; display:grid; gap:6px;
+  min-width:0}
+.preview-item .message-body {padding:9px; max-height:none}
+.consent {display:flex; gap:10px; align-items:center; min-height:44px;
+  cursor:pointer; padding:9px 0; overflow-wrap:anywhere}
+.dialog-actions {display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end}
+.sr-only {position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden;
+  clip:rect(0,0,0,0); white-space:nowrap; border:0}
+[hidden] {display:none!important}
+@media (max-width:720px) {
+  .layout {display:block}
+  .layout[data-view="list"] .detail-pane {display:none}
+  .layout:not([data-view="list"]) .list-pane {display:none}
+  .back {display:inline-flex; align-items:center}
+  .list {max-height:none; overflow:visible}
+  .detail {padding:16px; min-height:240px}
+  .shell {padding:12px}
+  header {align-items:flex-start}
+  header .actions {width:100%}
+  header .actions button {flex:1}
+}
+@container vz (max-width:720px) {
+  .layout {display:block}
+  .layout[data-view="list"] .detail-pane {display:none}
+  .layout:not([data-view="list"]) .list-pane {display:none}
+  .back {display:inline-flex; align-items:center}
+  .list {max-height:none; overflow:visible}
+  .detail {padding:16px; min-height:240px}
+  header {align-items:flex-start}
+  header .actions {width:100%}
+  header .actions button {flex:1}
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+`;
+
+export class VzSmsPanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({mode:'open'});
+    this._adapter = null;
+    this._hass = null;
+    this._panel = null;
+    this._principal = null;
+    this._epoch = 0;
+    this._messages = new Map();
+    this._flags = {readEnabled:false, manualEnabled:false, deleteEnabled:false};
+    this._loaded = false;
+    this._stale = false;
+    this._phase = '';
+    this._view = 'list';
+    this._activeKey = null;
+    this._selected = new Set();
+    this._selecting = false;
+    this._query = '';
+    this._queryDraft = '';
+    this._draft = null;
+    this._pending = null;
+    this._previousDelete = null;
+    this._review = null;
+    this._notice = null;
+    this._connected = false;
+    const style = el('style', '', CSS);
+    this._shell = el('div', 'shell');
+    this._workspace = el('main', 'workspace');
+    this._live = el('div', 'sr-only');
+    this._live.setAttribute('role','status');
+    this._live.setAttribute('aria-live','polite');
+    this._live.setAttribute('aria-atomic','true');
+    this._dialog = el('dialog');
+    this._dialog.setAttribute('aria-labelledby','confirm-heading');
+    this._dialog.setAttribute('aria-describedby','confirm-description');
+    this._dialog.addEventListener('cancel', event => {
+      event.preventDefault();
+      if (this._phase !== 'confirm') this._cancelDialog();
+    });
+    this._dialog.addEventListener('close', () => {
+      // Also handle a native/programmatic close outside our own buttons.
+      if (this._pending && !this._dialog.open && this._phase !== 'confirm') this._cancelDialog();
+    });
+    this._dialog.addEventListener('keydown', event => {
+      if (event.key !== 'Tab' || !this._dialog.open) return;
+      const focusable = [...this._dialog.querySelectorAll('button:not(:disabled),input:not(:disabled)')];
+      if (!focusable.length) {event.preventDefault(); return;}
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      const active = this.shadowRoot.activeElement;
+      if (event.shiftKey && (active === first || !focusable.includes(active))) {
+        event.preventDefault(); last.focus();
+      } else if (!event.shiftKey && (active === last || !focusable.includes(active))) {
+        event.preventDefault(); first.focus();
+      }
+    });
+    append(this._shell, this._workspace, this._live, this._dialog);
+    append(this.shadowRoot, style, this._shell);
+  }
+  connectedCallback() {
+    this._connected = true;
+    // Support properties assigned before custom-element upgrade.
+    for (const key of ['hass','panel','adapter']) {
+      if (Object.prototype.hasOwnProperty.call(this,key)) {
+        const value = this[key]; delete this[key]; this[key] = value;
+      }
+    }
+    this._render();
+  }
+  disconnectedCallback() {
+    this._connected = false;
+    this._invalidateContext();
+  }
+  set adapter(value) {
+    if (this._adapter === value) return;
+    this._invalidateContext();
+    this._adapter = value;
+    this._render();
+  }
+  get adapter() {return this._adapter;}
+  set hass(value) {
+    const user = value?.user;
+    // Ignore ordinary HA entity/state updates; invalidate on identity/role changes.
+    const principal = value == null ? null :
+      JSON.stringify([user?.id ?? null, user?.is_admin === true]);
+    if (principal !== this._principal) {
+      this._invalidateContext();
+      this._principal = principal;
+    }
+    this._hass = value;
+    this._renderIfNeededPrincipal(principal);
+  }
+  get hass() {return this._hass;}
+  _renderIfNeededPrincipal(principal) {
+    if (this._renderedPrincipal !== principal) this._render();
+  }
+  set panel(value) {
+    if (this._panel === value) return;
+    this._invalidateContext();
+    this._panel = value;
+    this._render();
+  }
+  get panel() {return this._panel;}
+  _allowed() {
+    // Fail closed for absent/non-admin HA users.
+    // The host and adapter still own actual authorization.
+    return this._hass?.user?.is_admin === true;
+  }
+  _adapterReady() {
+    const a = this._adapter;
+    return !!a && ['load','prepareSend','confirmSend','prepareDelete','confirmDelete']
+      .every(name => typeof a[name] === 'function');
+  }
+  _busy() {return Boolean(this._phase || this._pending);}
+  _canSend() {
+    return this._connected && this._allowed() && this._adapterReady() && this._loaded &&
+      !this._stale && !this._review && this._flags.manualEnabled && !this._busy();
+  }
+  _canDelete() {
+    return this._connected && this._allowed() && this._adapterReady() && this._loaded &&
+      !this._stale && !this._review && !this._draft && this._flags.readEnabled && this._flags.deleteEnabled && !this._busy();
+  }
+  _safeCancel(adapter, token) {
+    if (!hasToken(token) || typeof adapter?.cancel !== 'function') return;
+    // Best-effort invalidation only; never retry and never log secrets.
+    try {Promise.resolve(adapter.cancel({token})).catch(() => {});} catch (_) {}
+  }
+  _invalidateContext() {
+    const inFlight = this._phase === 'confirm';
+    const old = this._pending;
+    ++this._epoch;
+    this._pending = null;
+    this._phase = '';
+    if (old && !inFlight) this._safeCancel(old.adapter, old.token);
+    if (this._dialog?.open) this._dialog.close();
+    this._dialog.replaceChildren();
+    this._messages.clear();
+    this._flags = {readEnabled:false,manualEnabled:false,deleteEnabled:false};
+    this._loaded = false;
+    this._stale = false;
+    this._view = 'list';
+    this._activeKey = null;
+    this._selected.clear();
+    this._selecting = false;
+    this._query = '';
+    this._queryDraft = '';
+    this._draft = null;
+    this._previousDelete = null;
+    this._notice = null;
+    this._live.textContent = '';
+    // Do not retain SMS content or identifiers across changes. A possible
+    // mutation already in flight cannot be recalled; keep only a generic lock.
+    if (inFlight || this._review) {
+      this._review = {refreshed:false};
+    }
+    this._focusReturn = null;
+  }
+  _context() {return {adapter:this._adapter, epoch:this._epoch};}
+  _current(ctx) {
+    return this._connected && this._allowed() && ctx.epoch === this._epoch &&
+      ctx.adapter === this._adapter;
+  }
+  _tell(title, detail = '', tone = '') {
+    this._notice = {title, detail, tone};
+    this._live.textContent = title + (detail ? '. ' + detail : '');
+  }
+  _announce(value) {this._live.textContent = value;}
+  _startReview() {this._review = {refreshed:false};}
+  _focus(name, fallback) {
+    if (!this._connected) return;
+    // Only internally authored focus names are used as selectors.
+    for (const node of this._workspace.querySelectorAll('[data-focus]')) {
+      if (node.dataset.focus === name && !node.disabled && node.getClientRects().length) {
+        node.focus(); return;
+      }
+    }
+    if (fallback) this._focus(fallback);
+  }
+  async _load() {
+    if (!this._connected || !this._allowed() || !this._adapterReady() || this._busy() || this._draft) return;
+    const ctx = this._context();
+    this._phase = 'load';
+    this._loaded = false;
+    this._stale = false;
+    this._messages.clear();
+    this._flags = {readEnabled:false,manualEnabled:false,deleteEnabled:false};
+    this._selected.clear(); this._selecting = false; this._activeKey = null;
+    this._query = ''; this._queryDraft = ''; this._draft = null; this._view = 'list';
+    this._previousDelete = null;
+    if (this._review) this._review.refreshed = false;
+    this._tell('Caricamento in corso');
+    this._render();
+    try {
+      const result = await ctx.adapter.load();
+      if (!this._current(ctx)) return;
+      if (!result || ['readEnabled','manualEnabled','deleteEnabled'].some(k => typeof result[k] !== 'boolean') ||
+          !Array.isArray(result.messages)) throw new Error('Invalid load');
+      const items = result.readEnabled ? validMessages(result.messages) : new Map();
+      this._flags = {readEnabled:result.readEnabled,manualEnabled:result.manualEnabled,deleteEnabled:result.deleteEnabled};
+      this._messages = items;
+      this._previousDelete = registerSummary(result.previousDelete);
+      this._loaded = true;
+      if (result.previousDelete !== null && (!this._previousDelete ||
+          this._previousDelete.uncertain === null || uncertainRegister(this._previousDelete))) this._startReview();
+      if (this._review) this._review.refreshed = true;
+      this._tell(result.readEnabled ? 'Registro caricato' : 'Lettura non abilitata',
+        result.readEnabled ? items.size + ' messaggi disponibili.' : 'La lettura non è consentita dall’adapter.');
+    } catch (_) {
+      if (!this._current(ctx)) return;
+      this._tell('Caricamento non riuscito','Nessun dato aggiornato. Puoi richiedere un nuovo caricamento.','warning');
+    } finally {
+      if (this._current(ctx)) {
+        this._phase = '';
+        this._render();
+        this._focus('load');
+      }
+    }
+  }
+  _applySearch() {
+    if (this._busy() || !this._loaded || !this._flags.readEnabled) return;
+    this._query = this._queryDraft.trim().toLocaleLowerCase('it-IT');
+    this._render();
+    this._announce(this._filtered().length + ' messaggi trovati.');
+    this._focus('search');
+  }
+  _filtered() {
+    const q = this._query;
+    return [...this._messages.values()].filter(m => !q ||
+      [m.sender,m.recipient,m.date,m.text,directionLabel(m)].some(v => v.toLocaleLowerCase('it-IT').includes(q)));
+  }
+  _open(key) {
+    if (this._busy() || this._draft || !this._messages.has(key)) return;
+    this._draft = null; this._activeKey = key; this._view = 'detail';
+    this._render(); this._focus('detail-title','back');
+  }
+  _back() {
+    if (this._busy()) return;
+    if (this._view === 'compose' && this._draft?.replyKey !== null && this._activeKey && this._messages.has(this._activeKey)) {
+      this._draft = null; this._view = 'detail';
+      this._render(); this._focus('detail-title','back'); return;
+    }
+    this._draft = null; this._view = 'list'; this._activeKey = null;
+    this._render(); this._focus('search','load');
+  }
+  _compose(replyKey = null) {
+    if (!this._canSend() || this._draft) return;
+    let recipient = '';
+    if (replyKey !== null) {
+      const m = this._messages.get(replyKey);
+      if (!m || m.direction !== 'incoming' || !numberOK(m.sender)) return;
+      recipient = m.sender;
+    }
+    this._draft = {recipient,text:'',replyKey};
+    this._view = 'compose';
+    this._render(); this._focus(replyKey === null ? 'recipient' : 'body');
+  }
+  _draftOK() {
+    const d = this._draft;
+    if (!d || !numberOK(d.recipient) || !d.text.trim() || d.text.length > MAX_TEXT) return false;
+    if (d.replyKey === null) return true;
+    const m = this._messages.get(d.replyKey);
+    return !!m && m.direction === 'incoming' && numberOK(m.sender) && m.sender === d.recipient;
+  }
+  _toggleSelection() {
+    if (!this._canDelete()) return;
+    this._selecting = !this._selecting;
+    this._selected.clear();
+    this._render(); this._focus('select');
+  }
+  _setSelected(key, checked) {
+    if (!this._canDelete() || !this._selecting || !this._messages.has(key)) return;
+    if (checked && this._selected.size < MAX_DELETE) this._selected.add(key);
+    else if (!checked) this._selected.delete(key);
+    this._render();
+    const target = this._selectionInputs?.get(key);
+    if (target && !target.disabled) target.focus();
+    this._announce(this._selected.size + ' messaggi selezionati su un massimo di ' + MAX_DELETE + '.');
+  }
+  async _prepareSend() {
+    if (!this._canSend() || !this._draftOK()) return;
+    const intent = Object.freeze({...this._draft});
+    await this._prepare('send', intent);
+  }
+  async _prepareDelete(keys, origin = 'delete-selected') {
+    if (!this._canDelete() || !Array.isArray(keys) || !keys.length ||
+        keys.length > MAX_DELETE || new Set(keys).size !== keys.length ||
+        !keys.every(key => this._messages.has(key))) return;
+    const intent = Object.freeze({keys:Object.freeze([...keys])});
+    await this._prepare('delete', intent, origin);
+  }
+  async _prepare(kind, intent, origin) {
+    const ctx = this._context();
+    const returnFocus = kind === 'send' ? 'prepare-send' : origin;
+    this._phase = 'prepare';
+    this._tell('Preparazione della conferma','Nessuna operazione è stata ancora eseguita.');
+    this._render();
+    let result;
+    try {
+      result = kind === 'send'
+        ? await ctx.adapter.prepareSend({recipient:intent.recipient,text:intent.text,replyKey:intent.replyKey})
+        : await ctx.adapter.prepareDelete({keys:[...intent.keys]});
+      if (!this._current(ctx)) {
+        this._safeCancel(ctx.adapter,result?.token); return;
+      }
+      if (!result || !hasToken(result.token)) throw new Error('Missing token');
+      let preview;
+      if (kind === 'send') {
+        // Never allow the server preview to silently change recipient/body.
+        if (!this._draftOK() || this._draft.recipient !== intent.recipient ||
+            this._draft.text !== intent.text || this._draft.replyKey !== intent.replyKey ||
+            result.recipient !== intent.recipient || result.text !== intent.text) throw new Error('Preview mismatch');
+        preview = Object.freeze({recipient:result.recipient,text:result.text});
+      } else {
+        const returned = validMessages(result.messages);
+        if (returned.size !== intent.keys.length || !intent.keys.every(k =>
+          returned.has(k) && sameMessage(this._messages.get(k), returned.get(k)))) throw new Error('Preview mismatch');
+        preview = Object.freeze([...returned.values()]);
+      }
+      this._pending = {kind,token:result.token,adapter:ctx.adapter,epoch:ctx.epoch,
+        preview,previous:registerSummary(result.previous),intent,consumed:false};
+      this._phase = '';
+      this._notice = null;
+      this._focusReturn = returnFocus;
+      this._render();
+      this._showConfirmation();
+    } catch (_) {
+      if (!this._current(ctx)) return;
+      this._pending = null;
+      this._safeCancel(ctx.adapter,result?.token);
+      this._phase = '';
+      this._tell('Conferma non disponibile','Anteprima mancante, incoerente o non valida. Nessuna conferma inviata. Ricarica se necessario.','warning');
+      this._render(); this._focus(returnFocus,'load');
+    }
+  }
+  _showConfirmation() {
+    const p = this._pending;
+    if (!p || !this._current(p) || p.consumed) return;
+    try {
+      this._dialog.replaceChildren();
+      const title = el('h2','',p.kind === 'send' ? 'Conferma invio' : 'Conferma eliminazione');
+      title.id = 'confirm-heading';
+      const desc = el('p','muted',p.kind === 'send'
+        ? 'Controlla destinatario e testo restituiti dal server prima di inviare.'
+        : 'Controlla tutti i messaggi restituiti dal server. L’eliminazione è irreversibile.');
+      desc.id = 'confirm-description';
+      append(this._dialog,title,desc);
+      if (p.kind === 'send') {
+        append(this._dialog, this._meta([['Destinatario',p.preview.recipient],['Lunghezza',p.preview.text.length + ' / ' + MAX_TEXT]]),
+          el('div','message-body',p.preview.text));
+      } else {
+        const list = el('div','preview-list');
+        list.setAttribute('aria-label','Messaggi da eliminare');
+        for (const m of p.preview) {
+          const item = el('article','preview-item');
+          append(item, el('h3','',directionLabel(m)),
+            this._meta([['Da',m.sender || '—'],['A',m.recipient || '—'],['Data',dateLabel(m.date)]]),
+            el('div','message-body',m.text || '(Messaggio vuoto)'));
+          list.append(item);
+        }
+        append(this._dialog,el('h3','',p.preview.length + ' messaggi da eliminare'),list);
+      }
+      if (p.previous) append(this._dialog,el('p','muted small','Registro precedente · ' + registerText(p.previous)));
+      let consent = null;
+      let priorCheck = null;
+      const priorUncertain = uncertainRegister(p.previous);
+      if (priorUncertain) {
+        priorCheck = el('input'); priorCheck.type = 'checkbox'; priorCheck.checked = false;
+        const prior = append(el('div','notice warning'),el('p','notice-title','Esito precedente incerto'),
+          el('p','small','Controlla il registro autorevole. Non ripetere una precedente operazione di cui non conosci l’esito.'),
+          append(el('label','consent'),priorCheck,el('span','','Ho verificato il registro autorevole prima di questa nuova operazione.')));
+        this._dialog.append(prior);
+      }
+      const cancel = button('Annulla',() => this._cancelDialog(),{focus:'dialog-cancel'});
+      const confirm = button(p.kind === 'send' ? 'Invia SMS' : 'Elimina definitivamente',
+        () => this._confirm(p, consent, priorCheck),{kind:p.kind === 'send' ? 'primary' : 'danger',disabled:p.kind === 'delete' || priorUncertain});
+      const updateConfirm = () => {confirm.disabled = p.consumed || (p.kind === 'delete' && !consent?.checked) || (priorUncertain && !priorCheck?.checked);};
+      if (priorCheck) priorCheck.addEventListener('change',updateConfirm);
+      if (p.kind === 'delete') {
+        consent = el('input'); consent.type = 'checkbox'; consent.checked = false;
+        const label = el('label','consent');
+        append(label,consent,el('span','',"Confermo l’eliminazione definitiva dei soli messaggi mostrati."));
+        consent.addEventListener('change',updateConfirm);
+        this._dialog.append(label);
+      }
+      append(this._dialog,append(el('div','dialog-actions'),cancel,confirm));
+      this._dialog.showModal();
+      cancel.focus();
+    } catch (_) {
+      this._cancelDialog('Conferma non disponibile','Impossibile aprire la finestra di conferma.');
+    }
+  }
+  _cancelPreparation() {
+    if (this._phase !== 'prepare') return;
+    ++this._epoch;
+    this._phase = '';
+    this._tell('Preparazione annullata','Nessuna conferma inviata.');
+    this._render(); this._focus(this._draft ? 'prepare-send' : this._selecting ? 'delete-selected' : 'delete-one','load');
+  }
+  _cancelDialog(title = 'Operazione annullata', detail = 'Nessuna conferma inviata.') {
+    if (this._phase === 'confirm') return;
+    const p = this._pending;
+    if (!p) return;
+    this._pending = null;
+    this._safeCancel(p.adapter,p.token);
+    if (this._dialog.open) this._dialog.close();
+    this._dialog.replaceChildren();
+    const target = this._focusReturn;
+    this._focusReturn = null;
+    this._tell(title,detail,this._review ? 'warning' : '');
+    this._render(); this._focus(target,'load');
+  }
+  async _confirm(p, consent, priorCheck) {
+    if (this._pending !== p || p.consumed || this._phase || !this._dialog.open ||
+        !this._current(p) || this._review || this._stale || !this._loaded ||
+        (uncertainRegister(p.previous) && !priorCheck?.checked) ||
+        (p.kind === 'delete' && (!consent?.checked || !this._flags.readEnabled || !this._flags.deleteEnabled)) ||
+        (p.kind === 'send' && (!this._flags.manualEnabled || !this._draftOK() ||
+          this._draft.recipient !== p.intent.recipient || this._draft.text !== p.intent.text ||
+          this._draft.replyKey !== p.intent.replyKey))) return;
+    if (p.kind === 'delete' && !p.preview.every(m => sameMessage(this._messages.get(m.key),m))) {
+      this._cancelDialog('Conferma scaduta','I messaggi sono cambiati.'); return;
+    }
+    // Consume synchronously before any await. The exact server token is used once.
+    p.consumed = true;
+    this._phase = 'confirm';
+    for (const control of this._dialog.querySelectorAll('button,input')) control.disabled = true;
+    const pendingLabel = el('p','muted','Conferma in corso…');
+    pendingLabel.setAttribute('role','status');
+    pendingLabel.tabIndex = -1;
+    this._dialog.append(pendingLabel); pendingLabel.focus();
+    this._announce('Conferma in corso. Non chiudere la plancia.');
+    try {
+      const result = p.kind === 'send'
+        ? await p.adapter.confirmSend({token:p.token,confirm:true})
+        : await p.adapter.confirmDelete({token:p.token,confirm:true});
+      if (!this._current(p)) return;
+      const status = statusOf(result?.status);
+      const report = p.kind === 'delete' ? registerSummary(result) : null;
+      if (report) this._previousDelete = report;
+      const details = [textOf(result?.message), report ? registerText(report) :
+        (textOf(result?.status) ? 'Stato: ' + result.status : '')].filter(Boolean).join(' · ');
+      const confirmedStatus = confirmedFor(p.kind,status);
+      const uncertain = !result || (!confirmedStatus && !failedStatuses.has(status)) ||
+        (p.kind === 'delete' && (report?.uncertain !== 0 ||
+          report?.confirmed == null || report?.remaining == null ||
+          (confirmedStatus && report?.confirmed !== p.preview.length)));
+      if (uncertain) {
+        this._startReview();
+        this._tell('Esito incerto — controlla il registro',details,'warning');
+      } else if (confirmedStatus) {
+        this._tell(p.kind === 'send' ? 'Invio confermato dal server' : 'Eliminazione confermata dal server',details,'success');
+      } else {
+        this._tell('Operazione non riuscita',details,'warning');
+      }
+    } catch (_) {
+      if (!this._current(p)) return;
+      this._startReview();
+      this._tell('Esito incerto — controlla il registro','La conferma non ha restituito un esito verificabile. Non ripetere l’operazione.','warning');
+    } finally {
+      if (this._current(p)) {
+        this._pending = null;
+        this._phase = '';
+        this._stale = true;
+        this._draft = null;
+        this._activeKey = null;
+        this._selected.clear(); this._selecting = false; this._view = 'list';
+        // Never infer which stored messages changed from counts or status.
+        this._messages.clear();
+        this._query = ''; this._queryDraft = '';
+        if (this._dialog.open) this._dialog.close();
+        this._dialog.replaceChildren();
+        this._focusReturn = null;
+        this._render(); this._focus('load');
+      }
+    }
+  }
+  _meta(entries) {
+    const dl = el('dl','metadata');
+    for (const [label,value] of entries) append(dl,el('dt','',label),el('dd','',value));
+    return dl;
+  }
+  _render() {
+    if (!this._connected) return;
+    this._renderedPrincipal = this._principal;
+    const w = this._workspace;
+    w.replaceChildren();
+    const header = el('header');
+    const heading = el('h1','','Messaggi SMS');
+    const available = this._allowed() && this._adapterReady();
+    const load = button(this._phase === 'load' ? 'Caricamento…' : this._loaded ? 'Ricarica' : 'Carica messaggi',
+      () => this._load(),{disabled:!available || this._busy() || !!this._draft,focus:'load'});
+    const compose = button('Nuovo SMS',() => this._compose(),{kind:'primary',disabled:!this._canSend() || !!this._draft,focus:'new'});
+    append(header,heading,append(el('div','actions'),load,compose)); w.append(header);
+    if (!this._allowed()) {
+      w.append(append(el('div','notice warning'),el('p','notice-title','Accesso non disponibile'),
+        el('p','small','Questa plancia è riservata agli amministratori.')));
+      return;
+    }
+    if (!this._adapterReady()) {
+      w.append(append(el('div','notice'),el('p','notice-title','Adapter non collegato'),
+        el('p','muted small','Il coordinatore deve fornire l’adapter. Nessuna richiesta è stata inviata.')));
+      return;
+    }
+    if (this._notice) {
+      const n = this._notice;
+      const notice = append(el('div','notice ' + n.tone),el('p','notice-title',n.title));
+      if (n.detail) notice.append(el('p','small',n.detail));
+      if (this._phase === 'prepare') notice.append(append(el('div','actions'),button('Annulla preparazione',() => this._cancelPreparation())));
+      w.append(notice);
+    }
+    if (this._review) {
+      const note = append(el('section','notice warning'),el('p','notice-title','Controllo del registro necessario'),
+        el('p','small','Invio ed eliminazione sospesi. Non ripetere l’operazione incerta. Ricarica i dati, poi verifica manualmente il registro autorevole prima di riabilitare le azioni. La plancia non può certificare questo controllo.'));
+      const check = el('input'); check.type = 'checkbox';
+      check.disabled = !this._review.refreshed || !this._loaded || this._busy();
+      const ack = button('Riabilita dopo verifica',() => {
+        if (!check.checked || !this._review?.refreshed || !this._loaded || this._busy()) return;
+        this._review = null; this._tell('Controllo dichiarato dall’utente','La verifica esterna non è certificata dalla plancia.');
+        this._render(); this._focus('load');
+      },{disabled:true});
+      check.addEventListener('change',() => {ack.disabled = !check.checked || !this._review?.refreshed;});
+      append(note,append(el('label','consent'),check,el('span','','Ho verificato il registro autorevole e compreso l’esito.')),ack);
+      w.append(note);
+    }
+    if (this._previousDelete) {
+      w.append(append(el('div','notice'),el('p','notice-title','Ultima eliminazione registrata'),
+        el('p','small muted',registerText(this._previousDelete))));
+    }
+    if (this._loaded && !this._stale && (!this._flags.manualEnabled || !this._flags.deleteEnabled || !this._flags.readEnabled)) {
+      const disabled = [];
+      if (!this._flags.readEnabled) disabled.push('Lettura');
+      if (!this._flags.manualEnabled) disabled.push('Invio');
+      if (!this._flags.deleteEnabled) disabled.push('Eliminazione');
+      w.append(append(el('div','notice'),el('p','small muted','Funzioni non abilitate: ' + disabled.join(', ') + '.')));
+    }
+    if (this._stale) w.append(append(el('div','notice'),el('p','small','I dati precedenti sono stati invalidati. Ricarica il registro per proseguire.')));
+    const layout = el('div','layout'); layout.dataset.view = this._view;
+    layout.setAttribute('aria-busy',this._phase ? 'true' : 'false');
+    append(layout,this._renderList(),this._renderDetail());
+    w.append(layout);
+  }
+  _renderList() {
+    const pane = el('section','pane list-pane'); pane.setAttribute('aria-label','Elenco SMS');
+    const head = el('div','pane-head');
+    const title = el('h2','','Registro');
+    const select = button(this._selecting ? 'Fine selezione' : 'Seleziona',
+      () => this._toggleSelection(),{kind:'ghost',disabled:!this._canDelete(),focus:'select'});
+    select.setAttribute('aria-pressed',String(this._selecting));
+    append(head,append(el('div','pane-top'),title,select));
+    const search = el('input'); search.type = 'search'; search.placeholder = 'Cerca numero o testo';
+    search.value = this._queryDraft; search.dataset.focus = 'search';
+    search.setAttribute('aria-label','Cerca nei messaggi caricati');
+    search.disabled = !this._loaded || this._stale || !this._flags.readEnabled || this._busy() || !!this._draft;
+    search.addEventListener('input',() => {this._queryDraft = search.value;});
+    const form = el('form','search'); form.setAttribute('role','search');
+    form.addEventListener('submit',e => {e.preventDefault(); this._applySearch();});
+    append(form,search,button('Cerca',null,{type:'submit',disabled:search.disabled}),
+      this._query ? button('Azzera',() => {this._queryDraft = ''; this._applySearch();},{disabled:search.disabled}) : null);
+    head.append(form);
+    const messages = this._filtered();
+    if (this._loaded && !this._stale && this._flags.readEnabled) {
+      head.append(el('p','muted small',this._query ? messages.length + ' risultati su ' + this._messages.size :
+        this._messages.size + ' messaggi'));
+    }
+    pane.append(head);
+    this._selectionInputs = new Map();
+    if (this._selecting) {
+      const hidden = [...this._selected].filter(k => !messages.some(m => m.key === k)).length;
+      const controls = append(el('div','selection'),el('p','small',this._selected.size + ' selezionati / ' + MAX_DELETE +
+        (hidden ? ' · ' + hidden + ' fuori dai risultati' : '')));
+      controls.append(button('Rivedi eliminazione',() => this._prepareDelete([...this._selected]),
+        {disabled:!this._canDelete() || !this._selected.size,focus:'delete-selected'}));
+      pane.append(controls);
+    }
+    const list = el('div','list');
+    if (!messages.length) {
+      let empty = 'Carica i messaggi per consultare il registro.';
+      if (this._phase === 'load') empty = 'Caricamento dei messaggi…';
+      else if (this._stale) empty = 'Registro da ricaricare.';
+      else if (this._loaded && !this._flags.readEnabled) empty = 'Lettura non abilitata.';
+      else if (this._loaded) empty = this._query ? 'Nessun messaggio corrispondente.' : 'Nessun messaggio nel registro.';
+      list.append(el('p','empty',empty));
+    }
+    for (const m of messages) {
+      const row = el('div','message-row' + (this._activeKey === m.key ? ' active' : ''));
+      if (this._selecting) {
+        const checkbox = el('input'); checkbox.type = 'checkbox'; checkbox.checked = this._selected.has(m.key);
+        checkbox.disabled = !this._canDelete() || (!checkbox.checked && this._selected.size >= MAX_DELETE);
+        checkbox.setAttribute('aria-label','Seleziona messaggio: ' + peer(m) + ', ' + dateLabel(m.date));
+        checkbox.addEventListener('change',() => this._setSelected(m.key,checkbox.checked));
+        this._selectionInputs.set(m.key,checkbox);
+        row.append(append(el('label','check-target'),checkbox));
+      }
+      const open = button('',() => this._open(m.key),{kind:'open-message',disabled:this._busy() || !!this._draft});
+      if (this._activeKey === m.key) open.setAttribute('aria-current','true');
+      append(open,append(el('div','message-line'),el('span','peer',peer(m)),el('span','date',dateLabel(m.date))),
+        el('span','direction',directionLabel(m)),el('span','snippet',m.text || '(Messaggio vuoto)'));
+      row.append(open); list.append(row);
+    }
+    pane.append(list);
+    return pane;
+  }
+  _renderDetail() {
+    const section = el('section','pane detail-pane'); section.setAttribute('aria-label','Dettaglio SMS');
+    const detail = el('div','detail');
+    if (this._view !== 'list') detail.append(button('‹ Indietro',() => this._back(),
+      {kind:'ghost back',disabled:this._busy(),focus:'back'}));
+    if (this._view === 'compose' && this._draft) {
+      const d = this._draft;
+      const title = el('h2','',d.replyKey === null ? 'Nuovo SMS' : 'Rispondi');
+      detail.append(title);
+      const form = el('form','form');
+      form.addEventListener('submit',e => {e.preventDefault(); this._prepareSend();});
+      const recipient = el('input'); recipient.id = 'vz-recipient'; recipient.type = 'tel';
+      recipient.inputMode = 'tel'; recipient.autocomplete = 'off'; recipient.spellcheck = false;
+      recipient.maxLength = 16; recipient.value = d.recipient; recipient.required = true;
+      recipient.readOnly = d.replyKey !== null; recipient.disabled = this._busy(); recipient.dataset.focus = 'recipient';
+      recipient.placeholder = '+39…'; recipient.pattern = '\\+[1-9][0-9]{1,14}';
+      const body = el('textarea'); body.id = 'vz-body'; body.maxLength = MAX_TEXT; body.value = d.text;
+      body.required = true; body.disabled = this._busy(); body.dataset.focus = 'body'; body.rows = 5;
+      const count = el('p','count',d.text.length + ' / ' + MAX_TEXT + ' unità UTF-16');
+      count.id = 'vz-count';
+      const send = button('Rivedi e conferma',null,{kind:'primary',type:'submit',
+        disabled:!this._canSend() || !this._draftOK(),focus:'prepare-send'});
+      const update = () => {
+        if (this._busy() || this._draft !== d) return;
+        d.recipient = recipient.value; d.text = body.value;
+        count.textContent = d.text.length + ' / ' + MAX_TEXT + ' unità UTF-16';
+        recipient.setAttribute('aria-invalid',String(!!d.recipient && !numberOK(d.recipient)));
+        send.disabled = !this._canSend() || !this._draftOK();
+      };
+      recipient.addEventListener('input',update); body.addEventListener('input',update);
+      const bodyField = field('Messaggio',body,'Massimo 70 unità UTF-16, inclusi spazi e simboli.');
+      body.setAttribute('aria-describedby','vz-body-hint vz-count');
+      append(form,field('Destinatario',recipient,d.replyKey !== null ?
+        'Numero del mittente verificato nel messaggio ricevuto.' : 'Formato internazionale E.164, con prefisso +.'),
+        append(bodyField,count),append(el('div','actions'),
+          button('Annulla',() => this._back(),{disabled:this._busy()}),send));
+      detail.append(form);
+    } else {
+      const m = this._view === 'detail' ? this._messages.get(this._activeKey) : null;
+      if (!m) {
+        append(detail,append(el('div','empty'),el('h2','','Dettaglio messaggio'),
+          el('p','small',this._loaded && !this._stale ? 'Seleziona un messaggio dal registro.' : 'Carica il registro per iniziare.')));
+      } else {
+        const title = el('h2','',peer(m)); title.tabIndex = -1; title.dataset.focus = 'detail-title';
+        append(detail,append(el('div','detail-head'),title,el('p','muted small',directionLabel(m) + ' · ' + dateLabel(m.date))),
+          this._meta([['Da',m.sender || '—'],['A',m.recipient || '—']]),el('div','message-body',m.text || '(Messaggio vuoto)'));
+        const actions = el('div','actions');
+        const replyOK = m.direction === 'incoming' && numberOK(m.sender);
+        append(actions,button('Rispondi',() => this._compose(m.key),{kind:'primary',disabled:!this._canSend() || !replyOK}),
+          button('Rivedi eliminazione',() => this._prepareDelete([m.key],'delete-one'),{disabled:!this._canDelete(),focus:'delete-one'}));
+        detail.append(actions);
+        if (!replyOK) detail.append(el('p','muted small','Risposta disponibile solo per SMS ricevuti con mittente in formato E.164.'));
+      }
+    }
+    section.append(detail); return section;
+  }
+}
+if (!customElements.get('vz-sms-panel')) customElements.define('vz-sms-panel', VzSmsPanel);
+
+</script>
+<script type="module">
+// Isolated mock; no network, storage or real sending. All numbers used as
+// examples come from the fictional NANP 555-0100–0199 block.
+const wait = (ms = 350) => new Promise(resolve => setTimeout(resolve, ms));
+const own = '+12025550100';
+const examples = [
+  ['incoming','+12025550101','Consegna di prova prevista per domani alle 10.'],
+  ['incoming','+12025550102','Hai ricevuto il codice dimostrativo 482913.'],
+  ['outgoing','+12025550103','Perfetto, ci sentiamo domani.'],
+  ['incoming','+12025550104','Il dispositivo di test è pronto per il collaudo.'],
+  ['unknown','LAB','Messaggio di servizio senza mittente verificabile.'],
+  ['incoming','+12025550105','Promemoria: appuntamento di prova alle 15:30.'],
+  ['outgoing','+12025550106','Ricevuto, grazie!'],
+  ['incoming','+12025550107','Verifica testo letterale: <img src=x onerror=alert(1)> https://example.invalid'],
+  ['incoming','+12025550108','Ciao! Ti auguro una buona giornata.'],
+  ['incoming','+12025550109','Esempio con emoji 🚲 e caratteri accentati: città, più.'],
+  ['outgoing','+12025550110','Test di invio precedente.'],
+  ['incoming','+12025550111','Ultimo messaggio sintetico del registro.']
+];
+function seed() {
+  return examples.map(([direction,contact,text],i) => ({
+    key:'lab-sms-'+String(100+i), direction,
+    sender:direction === 'outgoing' ? own : contact,
+    recipient:direction === 'outgoing' ? contact : own,
+    date:new Date(Date.UTC(2026,11,30,17,40-i*7)).toISOString(),text
+  }));
+}
+const clone = value => structuredClone(value);
+function createMock(profile) {
+  let messages = profile === 'empty' ? [] : seed();
+  let previousDelete = null, previousSend = null, serial = 0;
+  let loadError = profile === 'loaderror';
+  const tokens = new Map();
+  const readEnabled = profile !== 'noread';
+  const manualEnabled = profile !== 'readonly';
+  const deleteEnabled = profile !== 'readonly' && profile !== 'noread';
+  function issue(kind, payload) {
+    // Opaque token from this simulated server. Panel must return exactly this.
+    const token = 'lab-' + (++serial) + '-' + Math.random().toString(36).slice(2);
+    tokens.set(token,{kind,payload:clone(payload)});
+    return token;
+  }
+  function consume(kind, token, confirm) {
+    if (confirm !== true || tokens.get(token)?.kind !== kind) throw new Error('Invalid/consumed mock token');
+    const entry = tokens.get(token); tokens.delete(token); return entry.payload;
+  }
+  function scenario() {
+    const input = document.getElementById('scenario');
+    const value = input.value; input.value = 'success'; return value;
+  }
+  return {
+    async load() {
+      await wait(); tokens.clear();
+      if (loadError) {loadError = false; throw new Error('LAB load error');}
+      return {readEnabled,manualEnabled,deleteEnabled,
+        messages:readEnabled ? clone(messages) : [],previousDelete:clone(previousDelete)};
+    },
+    async prepareSend(payload) {
+      await wait(240);
+      if (!manualEnabled || !/^\+[1-9]\d{1,14}$/.test(payload.recipient) ||
+          !payload.text.trim() || payload.text.length > 70) throw new Error('Mock send validation');
+      if (payload.replyKey !== null && !messages.some(m => m.key === payload.replyKey &&
+        m.direction === 'incoming' && m.sender === payload.recipient)) throw new Error('Invalid reply');
+      return {token:issue('send',payload),recipient:payload.recipient,text:payload.text,previous:clone(previousSend)};
+    },
+    async confirmSend({token,confirm}) {
+      const payload = consume('send',token,confirm);
+      const outcome = scenario(); await wait(500);
+      if (outcome === 'rejected') return previousSend = {status:'rejected',message:'Il simulatore ha rifiutato l’invio.'};
+      if (outcome === 'uncertain' || outcome === 'throw') {
+        previousSend = {status:'uncertain',message:'Il simulatore non può attestare l’esito.'};
+        if (outcome === 'throw') throw new Error('Simulated lost response');
+        return clone(previousSend);
+      }
+      messages.unshift({key:'lab-out-'+(++serial),direction:'outgoing',sender:own,
+        recipient:payload.recipient,date:'2026-12-31T12:00:00Z',text:payload.text});
+      return previousSend = {status:'confirmed',message:'SMS sintetico aggiunto al registro di prova.'};
+    },
+    async prepareDelete({keys}) {
+      await wait(240);
+      if (!deleteEnabled || !readEnabled || !keys.length || keys.length > 10 ||
+          new Set(keys).size !== keys.length) throw new Error('Mock delete validation');
+      const selected = keys.map(key => messages.find(m => m.key === key));
+      if (selected.some(m => !m)) throw new Error('Missing mock key');
+      return {token:issue('delete',{keys}),messages:clone(selected),previous:clone(previousDelete)};
+    },
+    async confirmDelete({token,confirm}) {
+      const {keys} = consume('delete',token,confirm);
+      const outcome = scenario(); await wait(500);
+      if (outcome === 'rejected') {
+        previousDelete = {status:'rejected',confirmed:0,uncertain:0,remaining:keys.length};
+        return {...previousDelete,message:'Il simulatore ha rifiutato l’eliminazione.'};
+      }
+      if (outcome === 'uncertain' || outcome === 'throw') {
+        // Simulate an ambiguous response: one message may already be gone.
+        messages = messages.filter(m => m.key !== keys[0]);
+        previousDelete = {status:'uncertain',confirmed:0,uncertain:keys.length,remaining:keys.length-1};
+        if (outcome === 'throw') throw new Error('Simulated lost response');
+        return {...previousDelete,message:'Esito non attestabile: controllare il registro LAB.'};
+      }
+      messages = messages.filter(m => !keys.includes(m.key));
+      previousDelete = {status:'confirmed',confirmed:keys.length,uncertain:0,remaining:0};
+      return {...previousDelete,message:'Eliminazione sintetica registrata.'};
+    },
+    async cancel({token}) {tokens.delete(token);}
+  };
+}
+await customElements.whenDefined('vz-sms-panel');
+const panel = document.getElementById('panel');
+panel.hass = {user:{id:'lab-admin',is_admin:true}};
+panel.panel = {config:{lab:true}};
+panel.adapter = createMock('all');
+document.getElementById('theme').addEventListener('change',e => {
+  document.documentElement.dataset.theme = e.target.value;
+});
+document.getElementById('profile').addEventListener('change',e => {
+  // A new simulated server context; no actual permission settings changed.
+  panel.adapter = createMock(e.target.value);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+# VZ FRITZ SMS · 0.5.0
+
+Gestisci gli SMS del tuo FRITZ!Box con connessione mobile direttamente da Home Assistant: consulta, cerca, invia e cancella messaggi selezionati. Usa Notify per avvisi da automazioni e script senza un servizio SMS cloud separato.
+
+![Presentazione del progetto e del VZ Agent Hub LAB](docs/img/presentazione.png)
+
+*Illustrazione della collaborazione del LAB. Progetto indipendente, non affiliato a FRITZ!, Home Assistant, OpenAI o Anthropic; marchi usati a scopo descrittivo.*
+
+## Stato e compatibilità
+
+**Release Candidate 0.5.0**, verificata su FRITZ!Box 6850 LTE, FRITZ!OS 8.25, Raspberry Pi 4 con Home Assistant Core 2026.12.4. Un router per installazione. Altri firmware/modelli, guasti e uso prolungato non sono certificati. La funzione SMS dipende dalla SIM e dal firmware del router; se il firmware non dispone di SMS, l'integrazione non può crearla.
+
+- Lettura locale, elenco ricevuti/inviati, ricerca e dettaglio; gestione anche da telefono.
+- Invio manuale con anteprima e consenso esplicito, risposta solo a numeri internazionali verificati; Notify verso destinatario fisso configurato.
+- Cancellazione selettiva (sperimentale) fino a 10 SMS per operazione, con anteprima irreversibile, rilettura e stato confermato/incerto/rimanente. Nessuna cancellazione automatica; l'interfaccia del router non fornisce una garanzia atomica contro altri client.
+- Nessun polling automatico, fallback HTTP o retry automatico. HTTPS con pinning del certificato, account dedicato, PBKDF2 v2 e TOTP.
+- Quota persistente: 1 tentativo/minuto, 5/ora; guardia temporale prudenziale di un'ora in caso di migrazione con storico, riavvio host o discontinuità dell'orologio. Limite conservativo di registro a 100; avviso da 90. Non è garanzia di gratuità; i costi dipendono dal piano SIM.
+
+## Inizia qui
+
+1. Leggi la [guida illustrata passo passo](docs/Manuale.md) e prepara il router, il certificato pubblico e l'autenticatore.
+2. Segui [installazione e aggiornamento](docs/INSTALL-GITHUB.md). Parti in sola lettura, poi abilita soltanto le funzioni che vuoi effettivamente usare.
+3. Per automazioni vedi [esempio sirena virtuale](docs/ESEMPIO-ALLARME-SMS.md), [Notify e quota](docs/NOTIFY-DISPONIBILITA-QUOTA.md) e [contratto degli esiti](docs/CONTRATTO-BACKEND-ESITI-SMS.md).
+
+| Registro, tema scuro (LAB sintetico) | Dettaglio su iPhone fisico (redatto) |
+|---|---|
+| ![Registro](docs/evidenze/lab/9a0a596-dark-390.png) | ![iPhone](docs/evidenze/iphone/iphone-plancia-dettaglio-redatto.png) |
+
+## Sicurezza e privacy
+
+L'account dedicato deve poter configurare il FRITZ!Box da LAN: sul firmware verificato il permesso Impostazioni implica anche Telefonia e Smart Home. Non è un account SMS-only. Disabilita accesso remoto, NAS e VPN; non aprire porte pubbliche. Non condividere QR TOTP, password, certificati privati, numeri o SMS. L'integrazione non salva testo ricevuto in sensori; le normali azioni e automazioni HA possono registrare il testo *in uscita* in Recorder o tracce. Un esito accettato dal router non equivale a consegna. Per un esito incerto, controlla il router e il telefono, senza ritentare automaticamente. Non usare questa come unica via per avvisi critici. Vedi [ripristino quota](docs/ROLLBACK-QUOTA-SMS.md).
+
+## Come è stato sviluppato e collaudato
+
+Proprietario: **Vittorio Zacca**. Coordinatore e responsabile: **Dot**. Collaboratori effettivi: ChatGPT Browser, Codex e Claude Code. Ambiente VZ Agent Hub LAB, Docker isolato, revisione indipendente e confronto su evidenze, sviluppo fuori dalla produzione e successivo collaudo con backup sul Raspberry.
+
+- 309 test Python e 7 script Core, 100% di istruzioni e rami; 98 test JavaScript, 100% di istruzioni, rami, funzioni e linee misurati. Nessun test fittizio o esclusione opportunistica; sono prove nel LAB, non copertura di ogni scenario fisico.
+- Tre SMS autorizzati ricevuti dal proprietario, tre cancellazioni dei soli record di prova confermate, 99 storici preservati al termine del collaudo coordinato; prova successiva della cancellazione multipla da iPhone eseguita dal proprietario. Spook 111/111 e nessuna riparazione attiva al checkpoint.
+- HA Code Auditor RC4: **85,25/100** (valutazione tecnica circoscritta, non certificazione). Dettagli, limiti, referti individuali e foto nel [rapporto pubblico del LAB](docs/RAPPORTO-LAB.md).
+
+Riproduzione nel LAB: `bash tests/lab-check.sh` con immagine Core già scaricata e dipendenze in cache offline; non puntare i test ai dispositivi reali. Lo [snapshot condotto a collaudo](docs/evidenze/lab/component-sha256.json) contiene gli hash dei 18 file installati. La storia completa privata è preservata; qui è riportato lo snapshot verificato e le evidenze adatte alla distribuzione.
+
+[Changelog](CHANGELOG.md) · [Riferimenti tecnici e terze parti](REFERENCES.md) · [Segnalazioni di sicurezza](SECURITY.md)
+
+## Licenza
+
+Codice e documentazione originale del progetto: [Apache License 2.0](LICENSE). Riferimenti e licenze di terze parti: [NOTICE](NOTICE), [REFERENCES.md](REFERENCES.md) e `legal/`. I marchi e contenuti di terzi non sono concessi in licenza dal progetto.
+
+[Preparazione privacy e distribuzione](docs/PRIVACY-E-DISTRIBUZIONE.md) · [Attribuzioni e licenze](NOTICE)

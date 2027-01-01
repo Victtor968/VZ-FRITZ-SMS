@@ -1,0 +1,8 @@
+DOMAIN = "vz_fritz_sms"
+CONF_FINGERPRINT = "certificate_sha256"
+CONF_ENABLE_SEND = "enable_send"
+CONF_ENABLE_READ = "enable_read"
+CONF_ENABLE_DELETE = "enable_delete"
+CONF_ENABLE_MANUAL_SEND = "enable_manual_send"
+CONF_VERIFIED_SEND = "verified_send"
+SERVICE_STATUS = "delivery_status"

@@ -1,0 +1,14 @@
+VZ FRITZ SMS
+Copyright 2027 Vittorio Zacca, where applicable to the project's original contributions.
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+Technical references consulted: hafritzsms and pyfritzsms by Marc Hoersken,
+licensed Apache-2.0. See REFERENCES.md and legal/APACHE-2.0-reference.txt.
+VZ FRITZ SMS is a separate implementation; the reference library is not bundled.
+PyOTP 2.10.0 (MIT) is an external runtime dependency; see legal/PyOTP-MIT.txt.
+
+Third-party names, marks, and interfaces shown in the documentation belong to
+their respective owners. Descriptive use does not imply affiliation, endorsement,
+or a license to use third-party marks. The project's license does not purport
+to grant rights in third-party content or trademarks.

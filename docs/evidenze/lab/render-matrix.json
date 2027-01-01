@@ -1,0 +1,326 @@
+[
+  {
+    "width": 320,
+    "height": 568,
+    "theme": "dark",
+    "top": 346.84375,
+    "bottom": 456.609375,
+    "overflow": 0,
+    "filters": [
+      [
+        65,
+        44
+      ],
+      [
+        65,
+        44
+      ],
+      [
+        65,
+        44
+      ],
+      [
+        65,
+        44
+      ]
+    ],
+    "filename": "9a0a596-dark-320.png"
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "theme": "dark",
+    "top": 296.84375,
+    "bottom": 406.609375,
+    "overflow": 0,
+    "filters": [
+      [
+        83,
+        44
+      ],
+      [
+        83,
+        44
+      ],
+      [
+        83,
+        44
+      ],
+      [
+        83,
+        44
+      ]
+    ],
+    "filename": "9a0a596-dark-390.png"
+  },
+  {
+    "width": 430,
+    "height": 932,
+    "theme": "dark",
+    "top": 296.84375,
+    "bottom": 406.609375,
+    "overflow": 0,
+    "filters": [
+      [
+        93,
+        44
+      ],
+      [
+        93,
+        44
+      ],
+      [
+        93,
+        44
+      ],
+      [
+        93,
+        44
+      ]
+    ],
+    "filename": "9a0a596-dark-430.png"
+  },
+  {
+    "width": 768,
+    "height": 1024,
+    "theme": "dark",
+    "top": 246.84375,
+    "bottom": 356.609375,
+    "overflow": 0,
+    "filters": [
+      [
+        68,
+        44
+      ],
+      [
+        68,
+        44
+      ],
+      [
+        68,
+        44
+      ],
+      [
+        68,
+        44
+      ]
+    ],
+    "filename": "9a0a596-dark-768.png"
+  },
+  {
+    "width": 1024,
+    "height": 768,
+    "theme": "dark",
+    "top": 246.140625,
+    "bottom": 355.90625,
+    "overflow": 0,
+    "filters": [
+      [
+        67,
+        44
+      ],
+      [
+        67,
+        44
+      ],
+      [
+        67,
+        44
+      ],
+      [
+        67,
+        44
+      ]
+    ],
+    "filename": "9a0a596-dark-1024.png"
+  },
+  {
+    "width": 1440,
+    "height": 900,
+    "theme": "dark",
+    "top": 251.5625,
+    "bottom": 361.328125,
+    "overflow": 0,
+    "filters": [
+      [
+        110,
+        44
+      ],
+      [
+        110,
+        44
+      ],
+      [
+        110,
+        44
+      ],
+      [
+        110,
+        44
+      ]
+    ],
+    "filename": "9a0a596-dark-1440.png"
+  },
+  {
+    "width": 320,
+    "height": 568,
+    "theme": "light",
+    "top": 346.84375,
+    "bottom": 456.609375,
+    "overflow": 0,
+    "filters": [
+      [
+        65,
+        44
+      ],
+      [
+        65,
+        44
+      ],
+      [
+        65,
+        44
+      ],
+      [
+        65,
+        44
+      ]
+    ],
+    "filename": "9a0a596-light-320.png"
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "theme": "light",
+    "top": 296.84375,
+    "bottom": 406.609375,
+    "overflow": 0,
+    "filters": [
+      [
+        83,
+        44
+      ],
+      [
+        83,
+        44
+      ],
+      [
+        83,
+        44
+      ],
+      [
+        83,
+        44
+      ]
+    ],
+    "filename": "9a0a596-light-390.png"
+  },
+  {
+    "width": 430,
+    "height": 932,
+    "theme": "light",
+    "top": 296.84375,
+    "bottom": 406.609375,
+    "overflow": 0,
+    "filters": [
+      [
+        93,
+        44
+      ],
+      [
+        93,
+        44
+      ],
+      [
+        93,
+        44
+      ],
+      [
+        93,
+        44
+      ]
+    ],
+    "filename": "9a0a596-light-430.png"
+  },
+  {
+    "width": 768,
+    "height": 1024,
+    "theme": "light",
+    "top": 246.84375,
+    "bottom": 356.609375,
+    "overflow": 0,
+    "filters": [
+      [
+        68,
+        44
+      ],
+      [
+        68,
+        44
+      ],
+      [
+        68,
+        44
+      ],
+      [
+        68,
+        44
+      ]
+    ],
+    "filename": "9a0a596-light-768.png"
+  },
+  {
+    "width": 1024,
+    "height": 768,
+    "theme": "light",
+    "top": 246.140625,
+    "bottom": 355.90625,
+    "overflow": 0,
+    "filters": [
+      [
+        67,
+        44
+      ],
+      [
+        67,
+        44
+      ],
+      [
+        67,
+        44
+      ],
+      [
+        67,
+        44
+      ]
+    ],
+    "filename": "9a0a596-light-1024.png"
+  },
+  {
+    "width": 1440,
+    "height": 900,
+    "theme": "light",
+    "top": 251.5625,
+    "bottom": 361.328125,
+    "overflow": 0,
+    "filters": [
+      [
+        110,
+        44
+      ],
+      [
+        110,
+        44
+      ],
+      [
+        110,
+        44
+      ],
+      [
+        110,
+        44
+      ]
+    ],
+    "filename": "9a0a596-light-1440.png"
+  }
+]
