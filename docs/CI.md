@@ -38,9 +38,9 @@ Il [Council CI-01](COUNCIL-CI01.md) ha analizzato l'insufficiente diversità deg
 
 ## SMS-Q02 (sviluppo locale)
 
-Seconda iterazione: inventario di 344 scenari, inclusi tutti i 330 ID del
+Seconda iterazione: inventario di 346 scenari, inclusi tutti i 330 ID del
 candidato precedente, e sette script runtime Core. Il gate richiede 100%
-statement e branch, zero esclusioni, 19 mutazioni (15 precedenti e quattro
+statement e branch, zero esclusioni, 20 mutazioni (15 precedenti e cinque
 nuove) e il gate browser. Il manifest dichiara il minimo pyotp>=2.10.0, come richiesto da Hassfest
 per una dipendenza gestita da Core. La CI verifica esattamente pyotp 2.10.0
 nell'immagine pinned. Qualsiasi aggiornamento

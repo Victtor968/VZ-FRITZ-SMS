@@ -106,6 +106,8 @@ def main():
     if not args.offline_import_only:
         polling = importlib.import_module(package_name + ".polling")
         additional += (
+            (router, "RouterClient", "_login", "if tree.findtext('BlockTime','')!='0':",
+             "if tree.findtext('BlockTime','0')!='0':", "tests.test_polling_q02.PollingTests.test_native_bounded_blocktime_with_polling_off_and_safe_recheck"),
             (router, "RouterClient", "_io_queued", "return bool(self._lock.pending)",
              "return False", "tests.test_polling_q02.PollingTests.test_native_queued_foreground_and_http_cancellation"),
             (polling, "JournalPoller", "fingerprints",

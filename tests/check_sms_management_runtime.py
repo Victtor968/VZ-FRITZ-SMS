@@ -5,7 +5,7 @@ from unittest.mock import patch
 from aiohttp import web,ClientSession
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
-from tests.test_protocol import make_tls,MockRouter,SECRET,PASSWORD,TARGET,SID
+from tests.test_protocol import make_tls,MockRouter,SECRET,PASSWORD,TARGET,SID,CH
 from tests.test_selective_delete import DeleteMock,row
 class ManagementMock(DeleteMock):
     def __init__(self):
@@ -22,7 +22,7 @@ class ManagementMock(DeleteMock):
             return web.Response(text={
                 "malformed_block": "<SessionInfo><BlockTime>invalid</BlockTime></SessionInfo>",
                 "huge_block": "<SessionInfo><BlockTime>9999999999</BlockTime></SessionInfo>",
-                "missing_block": "<SessionInfo><Challenge>synthetic</Challenge></SessionInfo>",
+                "missing_block": f"<SessionInfo><Challenge>{CH}</Challenge></SessionInfo>",
             }[self.mode])
         if request.path=="/data.lua" and d.get("page")=="smsSendMsg":
             assert self.auth and d.get("sid")==SID
