@@ -88,8 +88,9 @@ or missing durations. Credentials are sent only after the router explicitly
 reports a single valid direct BlockTime 0 and a valid PBKDF2 challenge; only then is the prior deadline cleared. Duplicate, nested or malformed BlockTime elements do not authorize credentials. A continued block renews the wait. Each cycle logs in, up to 96 times daily at 15 minutes. Diagnostics
 expose bounded stop reason codes only. No SMS mutation, automatic send or
 delivery guarantee. Verify unread/new versus read direction, read side effects,
-router login log volume and invalid credentials with BlockTime on authorized
-hardware before enabling real observation.
+router login log volume on authorized hardware before enabling real
+observation. Observe naturally occurring authentication pauses or simulate
+them in the LAB; do not intentionally cause a real lockout.
 
 
 ### Stop policy for the 1 January 2027 LAB candidate
@@ -118,3 +119,5 @@ wrong.
 ### Optional local notice example
 
 Use the [English package](../examples/incoming-observation-demo.en.yaml) or [Italian package](../examples/incoming-observation-demo.yaml), never both. It starts disabled, uses a fixed-ID local notification, and does not send SMS. The empty event is not authenticated proof of a new/unread message. A narrowly scoped [Recorder exclusion](https://www.home-assistant.io/integrations/recorder/) can be merged into existing `recorder: exclude: event_types` for `vz_fritz_sms_incoming_observed`; it does not erase existing history, block live bus listeners or guarantee absence from traces, notifications or backups. Observe natural authentication responses or simulate in the LAB; never deliberately trigger a real lockout.
+
+Test evidence (1 January 2027, Core 2026.12.4 Docker, network none): `python -m tests.check_incoming_demo_example` exercised both packages independently. Default OFF and unrelated event produced no notice; two empty synthetic events resulted in two local service calls and one fixed-ID notification; disabling again prevented a third notice. No SMS, alarm action or router I/O. This is wiring validation, not hardware polling or delivery.
