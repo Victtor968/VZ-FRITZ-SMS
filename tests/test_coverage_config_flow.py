@@ -148,13 +148,15 @@ class FlowCases(unittest.IsolatedAsyncioTestCase):
         flags = dict(enable_read=False, enable_send=True, target="bad")
         invalid = await self.flow.async_step_settings(flags)
         self.assertEqual(invalid["errors"], {"target": "invalid_recipient"})
+        invalid_profile = await self.flow.async_step_settings(dict(flags, target=TARGET, quota_profile=[]))
+        self.assertEqual(invalid_profile["errors"], {"quota_profile": "invalid_quota_profile"})
         self.entry.modified_at += 1
         stale = await self.flow.async_step_settings(dict(flags, target=TARGET))
         self.assertEqual(stale["reason"], "configuration_changed")
         await self.flow.async_step_settings()
         result = await self.flow.async_step_settings(dict(flags, enable_send=False, target="",
-                                                          enable_manual_send=True, enable_delete=True))
-        self.assertEqual(result["data"], dict(enable_read=False, enable_send=False, target="",
+                                                          enable_manual_send=True, enable_delete=True, quota_profile="domotica"))
+        self.assertEqual(result["data"], dict(quota_profile="domotica", enable_read=False, enable_send=False, target="",
                                               enable_manual_send=False, enable_delete=False, verified_send=False))
         self.no_writes()
 

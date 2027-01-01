@@ -70,6 +70,46 @@ class ReservationPolicy(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.budget.status())["last_outcome"], "uncertain")
         self.assertFalse(self.client._lock.locked())
 
+    async def test_guard_revoked_under_lock_never_reserves(self):
+        from custom_components.vz_fritz_sms.router import RouterError
+        revoked=False
+        def guard():
+            if revoked:
+                raise RouterError("synthetic authorization revoked")
+        async with self.client._lock:
+            task=asyncio.create_task(self.client.send_sms(
+                "+39000000000","LAB",guard=guard,
+                reserve=self.budget.reserve,settle=self.budget.settle))
+            async with asyncio.timeout(5):
+                while not self.client._lock._waiters:
+                    await asyncio.sleep(0)
+            revoked=True
+        with self.assertRaises(SendPreflightError):
+            await asyncio.wait_for(task,5)
+        self.assertEqual(self.logins,0)
+        self.assertFalse(self.path.exists())
+
+    async def test_cancelled_committed_reservation_counts_without_login(self):
+        entered, release = asyncio.Event(), asyncio.Event()
+        async def reserve():
+            ident=await self.budget.reserve()
+            entered.set()
+            await release.wait()
+            return ident
+        task=asyncio.create_task(self.client.send_sms(
+            "+39000000000","LAB",reserve=reserve,settle=self.budget.settle))
+        try:
+            await asyncio.wait_for(entered.wait(),5)
+            task.cancel()
+            await asyncio.sleep(0)
+        finally:
+            release.set()
+        result,=await asyncio.wait_for(asyncio.gather(task,return_exceptions=True),5)
+        self.assertIsInstance(result,asyncio.CancelledError)
+        self.assertEqual(self.logins,0)
+        self.assertEqual((await self.budget.status())["last_outcome"],"not_started")
+        await self.send("quota")
+
     async def test_not_started_counts_against_both_windows(self):
         await self.send("connection")
         self.assertEqual((await self.budget.status())["last_outcome"], "not_started")

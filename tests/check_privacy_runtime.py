@@ -148,7 +148,7 @@ async def main():
           eid=hass.states.async_entity_ids('notify')[0];status,_=await post('/api/services/notify/send_message',{'entity_id':eid,'message':OUT},tokens[1]);assert status==200 and mock.sends[-1]==OUT;print('HTTP_ORDINARY_AUTHORIZED_NOTIFY_EFFECT PASS',flush=True)
           await hass.async_block_till_done();await get_instance(hass).async_block_till_done();await asyncio.sleep(2);await get_instance(hass).async_block_till_done()
           from custom_components.vz_fritz_sms.diagnostics import async_get_config_entry_diagnostics
-          diag=await async_get_config_entry_diagnostics(hass,entry);assert set(diag)=={'read_enabled','send_enabled','send_verified','runtime_active'} and all(type(v) is bool for v in diag.values());assert all(c not in json.dumps(diag) for c in (INBOX,NUMBER,OUT,SECRET,PASSWORD,TARGET));print('DIAGNOSTICS_ALLOWLIST PASS',flush=True)
+          diag=await async_get_config_entry_diagnostics(hass,entry);assert set(diag)=={'read_enabled','send_enabled','send_verified','runtime_active','quota_profile_valid','quota_domotica','quota_available'} and all(type(v) is bool for v in diag.values());assert all(c not in json.dumps(diag) for c in (INBOX,NUMBER,OUT,SECRET,PASSWORD,TARGET));print('DIAGNOSTICS_ALLOWLIST PASS',flush=True)
           states=json.dumps([s.as_dict() for s in hass.states.async_all()],default=str);bus=json.dumps(events,default=str)
           counts=await asyncio.to_thread(count_db,db,[INBOX,NUMBER,OUT,MARK,*cap.extra]);assert counts[MARK]>0, 'Recorder control not persisted';assert INBOX not in states and NUMBER not in states and OUT not in states
           assert INBOX not in bus and NUMBER not in bus and OUT in bus;assert counts[INBOX]==0 and counts[NUMBER]==0 and cap.inbox==0 and cap.number==0

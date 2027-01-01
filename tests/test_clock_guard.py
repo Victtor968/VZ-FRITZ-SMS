@@ -23,7 +23,7 @@ class ClockGuard(unittest.TestCase):
   before=self.rows();self.wall+=7200
   with self.assertRaisesRegex(RouterError,'Variazione orologio'):self.budget()._reserve()
   self.assertEqual(self.rows(),before)
-  self.advance(3599)
+  self.advance(86399)
   with self.assertRaisesRegex(RouterError,'attesa prudenziale'):self.budget()._reserve()
   self.assertEqual(self.rows(),before)
   self.advance(1);self.assertEqual(self.settled(),6)
@@ -33,7 +33,7 @@ class ClockGuard(unittest.TestCase):
   with self.assertRaisesRegex(RouterError,'riavvio'):self.budget()._reserve()
   self.advance(1800);self.boot=B3;self.mono=1
   with self.assertRaisesRegex(RouterError,'riavvio'):self.budget()._reserve()
-  self.advance(3599)
+  self.advance(86399)
   with self.assertRaisesRegex(RouterError,'attesa prudenziale'):self.budget()._reserve()
   self.assertEqual(before,self.rows())
   self.advance(1);self.assertEqual(self.settled(),2)
@@ -42,7 +42,7 @@ class ClockGuard(unittest.TestCase):
   with self.assertRaisesRegex(RouterError,'Variazione'):self.budget()._reserve()
   self.advance(3500);self.wall+=3600
   with self.assertRaisesRegex(RouterError,'Variazione'):self.budget()._reserve()
-  self.advance(3599)
+  self.advance(86399)
   with self.assertRaisesRegex(RouterError,'attesa prudenziale'):self.budget()._reserve()
   self.assertEqual(before,self.rows());self.advance(1);self.assertEqual(self.settled(),2)
  def test_small_wall_adjustment_cannot_count_as_elapsed_seconds(self):
@@ -74,14 +74,14 @@ class ClockGuard(unittest.TestCase):
  def test_v2_marker_repair_never_downgrades_or_resets(self):
   self.settled();b=self.budget();b.marker.unlink();self.advance(60)
   self.assertEqual(self.settled(),2);self.assertTrue(b.marker.exists())
-  with closing(sqlite3.connect(self.path)) as db:self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],2)
+  with closing(sqlite3.connect(self.path)) as db:self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],3)
   self.assertEqual(len(self.rows()),2)
   self.assertEqual(set(self.budget()._status()),{'attempt_id','attempt_unix','last_outcome','review_outcome'})
  def test_startup_boot_change_starts_hold_before_any_attempt(self):
   self.settled();before=self.rows();self.boot=B2;self.wall+=120;self.mono=1200
-  with self.assertRaisesRegex(RouterError,'60 min'):self.budget()._initialize_clock()
+  with self.assertRaisesRegex(RouterError,'1440 min'):self.budget()._initialize_clock()
   self.assertEqual(self.rows(),before)
-  self.advance(3600);self.assertEqual(self.settled(),2)
+  self.advance(86400);self.assertEqual(self.settled(),2)
  def test_boot_id_alone_detected_with_coherent_clock_and_higher_monotonic(self):
   self.settled();before=self.rows();self.advance(120);self.boot=B2
   with self.assertRaisesRegex(RouterError,'riavvio'):self.budget()._reserve()
@@ -101,10 +101,10 @@ class ClockGuard(unittest.TestCase):
  def test_future_epoch_recovery_only_after_full_hold(self):
   self.settled();self.wall+=86400*365
   with self.assertRaisesRegex(RouterError,'Variazione'):self.budget()._reserve()
-  self.advance(3600);self.assertEqual(self.settled(),2);before=self.rows()
+  self.advance(86400);self.assertEqual(self.settled(),2);before=self.rows()
   self.wall-=86400*365
   with self.assertRaisesRegex(RouterError,'Variazione'):self.budget()._reserve()
-  self.advance(3599)
+  self.advance(86399)
   with self.assertRaisesRegex(RouterError,'1 min'):self.budget()._reserve()
   self.assertEqual(self.rows(),before);self.advance(1)
   self.assertEqual(self.settled(),3);self.assertEqual(len(self.rows()),1)
@@ -122,7 +122,7 @@ class ClockGuard(unittest.TestCase):
   before=self.rows()
   with self.assertRaisesRegex(RouterError,'migrazione'):self.budget()._initialize_clock()
   self.assertTrue(self.budget().marker.exists());self.assertEqual(self.rows(),before)
-  self.advance(3600);self.assertEqual(self.settled(),2)
+  self.advance(86400);self.assertEqual(self.settled(),2)
  def test_startup_valid_same_boot_does_not_create_attempt(self):
   self.settled();before=self.rows()
   self.budget()._initialize_clock()
@@ -140,10 +140,10 @@ class ClockGuard(unittest.TestCase):
   self.assertEqual(asyncio.run(self.budget().clock_hold_seconds()),0)
   self.assertEqual(list(self.path.parent.iterdir()),[])
   self.settled();prior=self.rows();self.advance(120);self.boot=B2
-  self.assertEqual(self.budget()._clock_hold_seconds(),3600)
+  self.assertEqual(self.budget()._clock_hold_seconds(),86400)
   with self.assertRaises(RouterError):self.budget()._initialize_clock()
-  self.advance(59);self.assertEqual(self.budget()._clock_hold_seconds(),3541)
-  self.assertEqual(self.rows(),prior);self.advance(3541)
+  self.advance(59);self.assertEqual(self.budget()._clock_hold_seconds(),86341)
+  self.assertEqual(self.rows(),prior);self.advance(86341)
   self.assertEqual(self.budget()._clock_hold_seconds(),0)
  def test_clock_status_legacy_missing_and_corrupt(self):
   b=self.budget();b.marker.write_bytes(b'VZ-SMS-QUOTA-v1\n')
@@ -151,9 +151,9 @@ class ClockGuard(unittest.TestCase):
   b.marker.unlink()
   with closing(sqlite3.connect(self.path)) as db,db:
    db.execute("CREATE TABLE attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, state TEXT NOT NULL CHECK(state IN ('reserved','not_started','uncertain','router_accepted')))")
-  self.assertEqual(b._clock_hold_seconds(),0)
+  self.assertEqual(b._clock_hold_seconds(),86400)
   with closing(sqlite3.connect(self.path)) as db,db:db.execute("INSERT INTO attempts(at,state) VALUES(9000,'not_started')")
-  self.assertEqual(b._clock_hold_seconds(),3600)
+  self.assertEqual(b._clock_hold_seconds(),86400)
   self.path.write_bytes(b'bad sqlite')
   with self.assertRaisesRegex(RouterError,'non disponibile'):b._clock_hold_seconds()
  def test_clock_status_invalid_clock_fails_closed(self):
@@ -174,18 +174,18 @@ class ClockGuard(unittest.TestCase):
   self.assertEqual(datetime.fromtimestamp(self.wall,ZoneInfo("Europe/Rome")).year,2027)
   with self.assertRaisesRegex(RouterError,"almeno un minuto"):self.budget()._reserve()
   self.assertEqual(self.rows(),prior);self.advance(58)
-  with self.assertRaisesRegex(RouterError,"cinque tentativi"):self.budget()._reserve()
+  with self.assertRaisesRegex(RouterError,"limite orario"):self.budget()._reserve()
   self.assertEqual(self.rows(),prior)
 
  def test_visible_hold_starts_durably_without_attempt_or_restart(self):
   import asyncio
   self.settled();before=self.rows();self.wall+=7200
-  self.assertEqual(asyncio.run(self.budget().clock_hold_seconds()),3600)
+  self.assertEqual(asyncio.run(self.budget().clock_hold_seconds()),86400)
   self.assertEqual(self.rows(),before)
   self.advance(59)
-  self.assertEqual(asyncio.run(self.budget().clock_hold_seconds()),3541)
+  self.assertEqual(asyncio.run(self.budget().clock_hold_seconds()),86341)
   self.assertEqual(self.rows(),before)
-  self.advance(3541)
+  self.advance(86341)
   self.assertEqual(asyncio.run(self.budget().clock_hold_seconds()),0)
   self.assertEqual(self.rows(),before)
   self.assertEqual(self.settled(),2)
@@ -199,7 +199,7 @@ class ClockGuard(unittest.TestCase):
   self.assertEqual(self.rows(),before)
   fresh=self.budget()
   with self.assertRaisesRegex(RouterError,'Variazione orologio'):fresh._initialize_clock()
-  self.assertEqual(asyncio.run(self.budget().clock_hold_seconds()),3600)
+  self.assertEqual(asyncio.run(self.budget().clock_hold_seconds()),86400)
   with self.assertRaisesRegex(RouterError,'attesa prudenziale'):self.budget()._reserve()
   self.assertEqual(self.rows(),before)
 
@@ -216,7 +216,7 @@ class ClockGuard(unittest.TestCase):
   self.assertEqual(asyncio.run(self.budget().clock_hold_seconds()),0)
   with self.assertRaisesRegex(RouterError,'almeno un minuto'):self.budget()._reserve()
   self.advance(60)
-  with self.assertRaisesRegex(RouterError,'cinque tentativi'):self.budget()._reserve()
+  with self.assertRaisesRegex(RouterError,'limite orario'):self.budget()._reserve()
   self.assertEqual(self.rows(),prior)
 
 if __name__=='__main__':unittest.main()

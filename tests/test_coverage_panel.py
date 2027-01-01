@@ -181,7 +181,7 @@ class PanelWebSocketTests(RealCorePanelTests):
         budget._clock = budget._monotonic = lambda: 100000.0
         loaded = await self.ok(admin, "load")
         if loaded["clockHoldSeconds"]:
-            budget._clock = budget._monotonic = lambda: 103700.0
+            budget._clock = budget._monotonic = lambda: 186400.0
             loaded = await self.ok(admin, "load")
         self.assertTrue(loaded["manualEnabled"] and loaded["deleteEnabled"])
         preview = await self.ok(admin, "prepare_send", recipient=TARGET, text="Synthetic panel")
@@ -407,7 +407,7 @@ class NotifyTests(RealCorePanelTests):
         budget = integration._state(self.hass)["budget"]
         budget._clock = budget._monotonic = lambda: 100000.0
         if await budget.clock_hold_seconds():
-            budget._clock = budget._monotonic = lambda: 103700.0
+            budget._clock = budget._monotonic = lambda: 186400.0
 
     async def test_unverified_entity_is_unavailable_and_sends_nothing(self):
         self.assertFalse(self.entity().available)

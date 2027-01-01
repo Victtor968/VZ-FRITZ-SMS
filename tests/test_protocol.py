@@ -114,7 +114,7 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
         self.budget._boot_id = lambda: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
         calls = list(self.mock.calls)
         self.now = 9599
-        with self.assertRaisesRegex(SendPreflightError, "massimo cinque"):
+        with self.assertRaisesRegex(SendPreflightError, "limite orario"):
             await self.send(TARGET, "LAB")
         self.assertEqual(self.mock.calls, calls)
         self.now = 9600

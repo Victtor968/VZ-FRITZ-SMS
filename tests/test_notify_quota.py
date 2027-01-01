@@ -1,6 +1,6 @@
 """Notify availability follows the known quota hold: real Core, SQLite and loop timers.
 
-Only wall/monotonic values are synthetic, so an hour is not waited for. Expiry
+Only wall/monotonic values are synthetic, so 24 hours is not waited for. Expiry
 tests leave one second of hold and let the real event-loop timer fire.
 """
 import asyncio
@@ -77,8 +77,8 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         self.wall += 7200  # Wall clock jump, monotonic clock unchanged.
         with self.assertRaisesRegex(HomeAssistantError, "Variazione orologio"):
             await self.send()
-        self.assert_held(3600)
-        self.advance(3599)
+        self.assert_held(86400)
+        self.advance(86399)
         self.assertEqual((await self.status())["clock_hold_seconds"], 1)
         self.assert_held(1)
 
@@ -130,13 +130,13 @@ class NotifyQuota(fixtures.RealCorePanelTests):
     async def test_startup_after_reboot_is_unavailable_with_one_timer(self):
         self.seed(OTHER_BOOT)
         await self.verified()
-        self.assert_held(3600)
+        self.assert_held(86400)
         await self.assert_native_call_is_skipped()
         self.assertTrue(await self.runtime.read_journal())  # Reading is unaffected.
         # Reload neither resets the durable hold nor leaves the old timer behind.
         self.assertTrue(await self.hass.config_entries.async_reload(self.entry.entry_id))
         self.assertIsNot(self.entry.runtime_data, self.runtime)
-        self.assert_held(3600)
+        self.assert_held(86400)
 
     async def test_startup_with_lost_store_is_unavailable_without_timer(self):
         self.seed()
@@ -168,7 +168,7 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         self.advance(1)
         self.wall += 7200
         await self.until(lambda: self.timers() and self.timers() != [old])
-        self.assert_held(3600)
+        self.assert_held(86400)
         self.assertEqual(len(self.mock.sends), 1)
 
     async def test_store_lost_at_expiry_stays_unavailable(self):
@@ -189,7 +189,15 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         self.wall = self.mono = 100000.0
         self.budget._clock = lambda: self.wall
         self.budget._monotonic = lambda: self.mono
-        self.admin = Context(user_id=(await self.user("admin")).id)
+        admin_user=await self.user("admin")
+        self.admin = Context(user_id=admin_user.id)
+        owner=type("Owner", (), {"user":admin_user})()
+        controller=integration._state(self.hass)["panel_controller"]
+
+        async def panel():
+            await controller.load(owner)
+            preview=await controller.prepare_send(owner, fixtures.TARGET, "LAB", None)
+            return await controller.confirm_send(owner, preview["token"], True)
 
         async def form(step, data):
             return await self.hass.config_entries.options.async_configure(step["flow_id"], data)
@@ -215,6 +223,7 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         self.eid = self.entry.runtime_data.notify_entities[-1].entity_id
         self.assertEqual(states(), [("router_accepted",)])
         self.advance(59)
+        self.assertEqual((await panel())["status"], "not_started")
         self.assertEqual((await manual())["reason"], "manual_not_started_quota")
         with self.assertRaisesRegex(HomeAssistantError, "almeno un minuto"):
             await self.send()
@@ -227,7 +236,7 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         self.assertEqual(sum(result is None for result in outcomes), 1)
         self.assertEqual(sum(isinstance(result, HomeAssistantError) for result in outcomes), 1)
         self.advance(60)
-        self.assertEqual((await manual())["reason"], "manual_accepted")
+        self.assertEqual((await panel())["status"], "router_accepted")
         self.advance(60)
         await self.send()
         self.assertEqual(len(self.mock.sends), 5)
@@ -245,7 +254,45 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         self.assertEqual((await verify())["type"], "create_entry")
         await self.hass.async_block_till_done()
         self.assertEqual(len(self.mock.sends), 6)
-        self.assertEqual(states(), [("router_accepted",)] * 5)
+        self.assertEqual(states(), [("router_accepted",)] * 6)
+
+        # Select the higher quota through the actual administrator OptionsFlow.
+        flags=dict(enable_read=True,enable_send=True,enable_manual_send=True,target=fixtures.TARGET)
+        result=await form(await menu("settings"),dict(flags,quota_profile="domotica"))
+        self.assertEqual(result["type"],"create_entry")
+        await self.hass.async_block_till_done()
+        self.assertIs(self.entry.runtime_data.budget,self.budget)
+        self.assertEqual(self.budget.profile,"domotica")
+        self.assertEqual(states(),[("router_accepted",)]*6)
+        self.advance(60)
+        await self.send()
+        self.assertEqual(states(),[("router_accepted",)]*7)
+        result=await form(await menu("settings"),dict(flags,quota_profile="prudente"))
+        self.assertEqual(result["type"],"create_entry")
+        await self.hass.async_block_till_done()
+        self.assertEqual(self.budget.profile,"prudente")
+        self.assertEqual(states(),[("router_accepted",)]*7)
+
+    async def test_hot_loss_of_database_and_marker_stays_blocked_across_reload(self):
+        await self.verified_with_clock()
+        marker=self.budget.marker
+        snapshot=self.store.read_bytes(),marker.read_bytes()
+        self.store.unlink()
+        marker.unlink()
+        with self.assertRaisesRegex(HomeAssistantError,"Integrità"):
+            await self.status()
+        self.assert_blocked_without_timer()
+        self.assertTrue(await self.hass.config_entries.async_reload(self.entry.entry_id))
+        self.runtime=self.entry.runtime_data
+        self.assertIs(self.runtime.budget,self.budget)
+        self.assert_blocked_without_timer()
+        await self.assert_native_call_is_skipped()
+        self.assertFalse(self.store.exists())
+        self.store.write_bytes(snapshot[0])
+        marker.write_bytes(snapshot[1])
+        with self.assertRaisesRegex(HomeAssistantError,"Integrità"):
+            await self.status()
+        self.assert_blocked_without_timer()
 
     async def test_store_error_on_send_then_admin_read_after_repair(self):
         await self.verified_with_clock()
@@ -278,7 +325,7 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         with self.assertRaisesRegex(RouterError, "Variazione orologio"):
             await self.entry.runtime_data.send_manual(
                 fixtures.TARGET, "LAB", (previous["attempt_id"], previous["last_outcome"]))
-        self.assert_held(3600)
+        self.assert_held(86400)
 
     async def test_stale_available_state_never_bypasses_the_ledger(self):
         await self.verified_with_clock()
@@ -297,8 +344,8 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         await self.verified_with_clock()
         self.wall += 7200
         holds = await asyncio.gather(*(self.runtime.clock_hold_seconds() for _ in range(8)))
-        self.assertEqual(set(holds), {3600})
-        self.assert_held(3600)
+        self.assertEqual(set(holds), {86400})
+        self.assert_held(86400)
 
     async def test_old_callback_cannot_touch_its_successor(self):
         await self.verified_with_clock()
@@ -340,7 +387,7 @@ class NotifyQuota(fixtures.RealCorePanelTests):
     async def test_unload_and_failed_unload_cancel_timer(self):
         self.seed(OTHER_BOOT)
         await self.verified()
-        self.assert_held(3600)
+        self.assert_held(86400)
         with patch.object(self.hass.config_entries, "async_unload_platforms", return_value=False):
             self.assertFalse(await integration.async_unload_entry(self.hass, self.entry))
         self.assert_blocked_without_timer()
@@ -350,7 +397,7 @@ class NotifyQuota(fixtures.RealCorePanelTests):
     async def test_auth_revocation_cancels_timer(self):
         self.seed(OTHER_BOOT)
         await self.verified()
-        self.assert_held(3600)
+        self.assert_held(86400)
         self.runtime.invalidate_auth(self.hass)
         self.assert_blocked_without_timer()
         await self.hass.async_block_till_done()
@@ -379,11 +426,11 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         sends = list(self.mock.sends)
         try:
             result = await controller.load(owner)
-            self.assertEqual(result['clockHoldSeconds'], 3600)
+            self.assertEqual(result['clockHoldSeconds'], 86400)
             self.assertFalse(result['manualEnabled'])
             self.assertTrue(result['readEnabled'])
             self.assertFalse(result['quotaUnavailable'])
-            self.assert_held(3600)
+            self.assert_held(86400)
             self.assertEqual(self.mock.sends, sends)
             await self.assert_native_call_is_skipped()
         finally:

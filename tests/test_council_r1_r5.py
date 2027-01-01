@@ -467,7 +467,7 @@ class RetainedRisk(Harness):
     async def test_retention_limit_of_the_projection(self):
         """Documented limit: rows past the quota window are pruned on reservation."""
         await self.attempt("uncertain")
-        self.wall += 3600
+        self.wall += 86400
         self.assertEqual((await self.b.status())["review_outcome"], "uncertain")
         await self.attempt("not_started")
         self.assertEqual((await self.b.status())["review_outcome"], "not_started")

@@ -64,14 +64,14 @@ class HotJournal(Base):
 
     async def test_reserve_after_recovery_keeps_quota(self):
         path,_=self.crashed_copy('attempts.db')
-        with self.assertRaisesRegex(RouterError,'cinque tentativi'):await self.budget(path).reserve()
+        with self.assertRaisesRegex(RouterError,'migrazione'):await self.budget(path).reserve()
         self.assertEqual(len(self.rows(path)),801)
 
     async def test_marker_missing_hot_journal_recovers_without_reset(self):
         path,_=self.crashed_copy('attempts.db',marker=False)
         self.assertEqual((await self.budget(path).status())['attempt_id'],801)
         self.assertFalse((self.dir/'attempts.db.initialized').exists())
-        with self.assertRaisesRegex(RouterError,'cinque tentativi'):await self.budget(path).reserve()
+        with self.assertRaisesRegex(RouterError,'migrazione'):await self.budget(path).reserve()
         self.assertEqual(len(self.rows(path)),801)
         self.assertEqual((self.dir/'attempts.db.initialized').read_bytes(),MARKER)
 

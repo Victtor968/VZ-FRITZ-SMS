@@ -1,6 +1,6 @@
-"""Opt-in, socket-free SMS-Q01 mutation diagnostic.
+"""Socket-free SMS-Q01 mutation gate.
 
-Run from the candidate root. The optional import-only mode is for a machine
+Run from the candidate root with python -m tests.check_sms_q01_mutations. The optional import-only mode is for a machine
 without Core/aiohttp/pyotp. It exercises only the SQLite and pre-transport
 tests, with a synthetic Linux boot ID. It is not the acceptance gate.
 """
@@ -57,9 +57,9 @@ def main():
     test = ["tests.test_reservation_policy.ReservationPolicy.test_not_started_counts_against_both_windows"]
     mutations = (
         (budget, "AttemptBudget", "_reserve", "now-latest<60", "now-latest<59"),
-        (budget, "AttemptBudget", "_reserve", "fetchone()[0]>=5:", "fetchone()[0]>=6:"),
-        (budget, "AttemptBudget", "_reserve", "now-3600,)).fetchone()[0]>=5:",
-         "now-3599,)).fetchone()[0]>=5:"),
+        (budget, "AttemptBudget", "_reserve", "fetchone()[0]>=hourly:", "fetchone()[0]>=hourly+1:"),
+        (budget, "AttemptBudget", "_reserve", "now-3600,)).fetchone()[0]>=hourly:",
+         "now-3599,)).fetchone()[0]>=hourly:"),
         (router, "RouterClient", "send_sms", "await settle(attempt,outcome)", "pass"),
         (router, "RouterClient", "send_sms", "async with self._lock:\n            try:\n                await _permit",
          "async with asyncio.Lock():\n            try:\n                await _permit"),
@@ -67,7 +67,28 @@ def main():
          "reservation, interrupted = asyncio.get_running_loop().create_future(), None\n"
          "                reservation.set_result(1)"),
     )
-    for module, cls, method, before, after in mutations:
+    additional = (
+        (budget, "AttemptBudget", "_reserve", "fetchone()[0]>=daily:",
+         "fetchone()[0]>=daily+1:", "tests.test_budget.BudgetTests.test_daily_boundaries_and_profile_changes"),
+        (budget, "AttemptBudget", "_check_files", "self._integrity_lost=True",
+         "self._integrity_lost=False", "tests.test_budget.BudgetTests.test_unknown_profile_and_hot_loss_latch"),
+        (router, "RouterClient", "send_sms",
+         "await _permit(guard, authorize, margin=SEND_MARGIN)  # Recheck after the I/O queue, before reservation.",
+         "pass",
+         "tests.test_reservation_policy.ReservationPolicy.test_guard_revoked_under_lock_never_reserves"),
+        (router, "RouterClient", "send_sms",
+         "# A committed reservation counts even when no SMS started.\n                    raise interrupted",
+         "# A committed reservation counts even when no SMS started.\n                    pass",
+         "tests.test_reservation_policy.ReservationPolicy.test_cancelled_committed_reservation_counts_without_login"),
+        (budget, "AttemptBudget", "_reserve", "now-86400,)).fetchone()[0]>=daily:",
+         "now-86399,)).fetchone()[0]>=daily:", "tests.test_budget.BudgetTests.test_daily_boundaries_and_profile_changes"),
+        (budget, "AttemptBudget", "_reserve", "if not fresh:conn.execute('BEGIN IMMEDIATE')",
+         "if not fresh:conn.execute('BEGIN')", "tests.test_budget.BudgetTests.test_competing_transaction_cannot_read_before_writer_commit"),
+        (router, "RouterClient", "send_sms", "type(attempt) is not int", "not isinstance(attempt, int)",
+         "tests.test_reservation_policy.ReservationPolicy.test_cancelled_invalid_reservation_never_settles_another_id"),
+    )
+    cases = [(*case, test) for case in mutations] + [(*case[:5], [case[5]]) for case in additional]
+    for module, cls, method, before, after, selected in cases:
         source = Path(module.__file__).read_text()
         if source.count(before) != 1:
             raise SystemExit("Mutation anchor changed: " + before)
@@ -80,7 +101,7 @@ def main():
                                     replacement.__defaults__, replacement.__closure__)
         mutant.__kwdefaults__ = replacement.__kwdefaults__
         with patch.object(getattr(module, cls), method, mutant):
-            result = run_tests(test, boot_override)
+            result = run_tests(selected, boot_override)
         if not result.failures or result.errors or result.skipped:
             raise SystemExit("Mutation did not cause an assertion failure: " + before)
         print("MUTATION KILLED:", before, "->", after)

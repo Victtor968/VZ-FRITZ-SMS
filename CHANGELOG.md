@@ -1,5 +1,13 @@
 # Changelog
 
+## LAB · SMS-Q01 Fase 2
+
+- Profili quota Prudente e Domotica con limite giornaliero mobile e conteggio di tutti i tentativi.
+- Schema v3, quarantena di 24 ore per migrazione e discontinuità, latch di integrità globale.
+- Le diagnosi di integrità, orologio e conferma precedente possono prevalere sul limite ordinario.
+- Gate di mutazione esplicito in CI.
+
+
 ## 0.5.1 — Candidato di collaudo, non release stabile
 
 - Compatibilità responsive della barra di selezione e dei filtri con font di sistema differenti, senza ridurre testo o target.

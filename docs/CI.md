@@ -6,6 +6,10 @@ Il workflow [Acceptance CI](../.github/workflows/acceptance.yml) esegue i test g
 - JavaScript: Ubuntu 24.04 x64, Node 25.5.0, lockfile npm e Chromium Playwright 1.63.0; frontend effettivo strumentato, adapter sintetico. Inventario completo e 100% richiesto separatamente per istruzioni, funzioni, rami e linee. Nessuna prova fisica iPhone in CI.
 - Azioni ufficiali fissate a commit, token con sola lettura e nessun secret del progetto; risultati pubblici nei log e nei riepiloghi dei job.
 
+## Fase 2 SMS-Q01 (candidato LAB)
+
+Il gate Python esegue esplicitamente `python -m tests.check_sms_q01_mutations` dopo i sette scenari Core. Ogni mutazione deve causare una failure di asserzione, senza errori o skip. Restano obbligatori inventario e coverage al 100%, zero esclusioni. Vedi [referto Fase 2](SMS-Q01-FASE2-REFERTO-CODEX.md).
+
 ## Prima esecuzione indipendente
 
 Data: 1 gennaio 2027. Commit CI `ac37e57f8e007a3cbbd3368e58fbcdf87bd7ef6e`. [Run 53107742229](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/runs/53107742229).

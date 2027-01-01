@@ -379,7 +379,7 @@ class SendTests(Base):
             ident = await budget.reserve()
             await budget.settle(ident, "not_started")
             now += 60
-        now = 9840
+        now = 92640
         async def settle(ident, outcome):
             await budget.settle(ident, outcome)
             await self.settle(ident, outcome)

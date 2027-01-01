@@ -21,7 +21,7 @@ import voluptuous as vol
 
 from .budget import AttemptBudget, DeletionLedger
 from .const import (DOMAIN, CONF_FINGERPRINT, CONF_ENABLE_READ, CONF_ENABLE_SEND, CONF_ENABLE_DELETE, CONF_ENABLE_MANUAL_SEND,
-                    CONF_VERIFIED_SEND, SERVICE_STATUS)
+                    CONF_VERIFIED_SEND, SERVICE_STATUS, CONF_QUOTA_PROFILE)
 from .router import RouterClient, RouterError, RouterAuthError, SendPreflightError, validate_host, validate_pin, validate_target, validate_credentials, _finish_locked
 
 _LOGGER=logging.getLogger(__name__)
@@ -32,7 +32,7 @@ CONFIG_SCHEMA=cv.config_entry_only_config_schema(DOMAIN)
 def settings(entry: ConfigEntry) -> dict:
     """Only explicitly permitted options override defaults, never credentials."""
     return {**entry.data, **{k:v for k,v in entry.options.items() if k in
-                           (CONF_ENABLE_READ, CONF_ENABLE_SEND, CONF_ENABLE_DELETE, CONF_ENABLE_MANUAL_SEND, CONF_TARGET, CONF_VERIFIED_SEND)}}
+                           (CONF_ENABLE_READ, CONF_ENABLE_SEND, CONF_ENABLE_DELETE, CONF_ENABLE_MANUAL_SEND, CONF_TARGET, CONF_VERIFIED_SEND, CONF_QUOTA_PROFILE)}}
 
 
 def create_client(hass: HomeAssistant, data: dict) -> RouterClient:
@@ -72,6 +72,7 @@ class Runtime:
         self.hass = hass
         self.client = client
         self.budget = budget
+        self.budget.profile = settings(entry).get(CONF_QUOTA_PROFILE, "prudente")
         self.data = dict(entry.data)
         self.options = dict(entry.options)
         self.data_ref=entry.data

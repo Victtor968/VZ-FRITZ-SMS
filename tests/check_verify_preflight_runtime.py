@@ -139,7 +139,7 @@ async def exercise(hass, session, entry, router, state):
     old_boot, boot = boot, "11111111-2222-3333-4444-555555555555"
     assert boot != old_boot
     await rejected("test_not_started_clock_hold")
-    elapse(3600)
+    elapse(86400)
     print("CORE_VERIFY_CLOCK_HOLD_ZERO_SEND PASS")
 
     # Administrator revoked over the real options HTTP endpoint while queued.

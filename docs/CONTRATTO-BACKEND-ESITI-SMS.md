@@ -27,7 +27,7 @@ Ogni altro errore del WebSocket resta `sms_unavailable`.
 | `journal_unreadable` | risposta ricevuta ma non interpretabile o non riconosciuta |
 | `connection` | rete, TLS o stato HTTP prima del registro (accesso, secondo fattore) |
 | `clock_hold` | attesa prudenziale dell'orologio |
-| `quota` | un minuto fra i tentativi, cinque all'ora |
+| `quota` | un minuto fra i tentativi, 5/ora e 20/24h (Prudente) oppure 12/ora e 30/24h (Domotica) |
 | `quota_store` | registro locale della quota non disponibile o non valido |
 | `previous_changed` | la coppia vista in anteprima non è più attuale |
 | `other` | runtime o autorizzazione revocati, tempo insufficiente, origine della risposta cambiata, altro rifiuto locale |
@@ -56,6 +56,6 @@ Notify nativo non richiede alcuna conferma e non dipende da `review_outcome`. La
 
 ### Limiti
 
-- `review_outcome` non è uno storico. Alla prenotazione successiva il registro elimina le righe uscite dalla finestra di un'ora (o precedenti a un'attesa dell'orologio conclusa): un esito incerto così vecchio non compare più.
+- `review_outcome` non è uno storico. Alla prenotazione successiva il registro elimina le righe uscite dalla finestra di 24 ore (o precedenti a un'attesa dell'orologio conclusa): un esito incerto così vecchio non compare più.
 - Un valore diverso da `uncertain` non certifica che in passato non ci siano stati esiti incerti, né la consegna. `router_accepted` significa solo accettato dal router.
 - Nessuna migrazione: schema e righe SQLite sono invariati.

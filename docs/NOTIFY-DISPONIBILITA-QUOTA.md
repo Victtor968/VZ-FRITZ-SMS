@@ -2,11 +2,11 @@
 
 ## Che cosa significa lo stato
 
-L'entità Notify è **indisponibile** quando l'integrazione sa di non poter inviare: attesa prudenziale dell'orologio in corso, registro quota illeggibile o mancante, invio non verificato o disabilitato, credenziali revocate, configurazione in ricarica.
+L'entità Notify è **indisponibile** quando l'integrazione sa di non poter inviare: attesa prudenziale dell'orologio in corso, registro quota illeggibile o mancante, profilo quota invalido, invio non verificato o disabilitato, credenziali revocate, configurazione in ricarica.
 
 **Disponibile** vuol dire soltanto che, all'ultima lettura locale, nessuno di questi blocchi era noto. Non certifica che il router sia raggiungibile né che un SMS verrà consegnato: non c'è alcun controllo periodico e il router può andare offline tra un tentativo e l'altro.
 
-I limiti ordinari (un tentativo al minuto, cinque all'ora) **non** rendono Notify indisponibile: l'azione risponde con un errore esplicito.
+I limiti ordinari (un tentativo al minuto, 5/ora e 20/24h oppure 12/ora e 30/24h) **non** rendono Notify indisponibile: l'azione risponde con un errore esplicito.
 
 ## Attenzione nelle automazioni
 

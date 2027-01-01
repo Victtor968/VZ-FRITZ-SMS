@@ -47,6 +47,7 @@ jobs:
                 echo "Executing Core scenario: $n"
                 python -m coverage run -a --branch --source=custom_components.vz_fritz_sms -m "tests.$n"
               done
+              python -m tests.check_sms_q01_mutations
               python -m coverage report --fail-under=100
               python -m coverage json -o /tmp/cov.json
               python -c "import json; d=json.load(open(\"/tmp/cov.json\")); t=d[\"totals\"]; print(t); assert t[\"num_statements\"]>0 and t[\"num_branches\"]>0 and t[\"excluded_lines\"]==t[\"missing_lines\"]==t[\"missing_branches\"]==0, \"Acceptance coverage has exclusions or missing code\""

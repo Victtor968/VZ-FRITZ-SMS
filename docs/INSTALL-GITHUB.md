@@ -18,7 +18,7 @@ Non è attestata qui la presenza nel catalogo ufficiale HACS; questa procedura m
 
 ## Aggiornamento
 
-Disabilita tutte le funzioni mutative, verifica che non ci siano operazioni pendenti, esegui il backup e conserva in modo coerente database e marker quota/eliminazione. Segui [ripristino quota](ROLLBACK-QUOTA-SMS.md) prima di sostituire i file. Non cancellare o manipolare i ledger; se la migrazione crea un'attesa prudenziale di 60 minuti, attendi naturalmente. Dopo il riavvio prova prima la sola lettura. Ripristina solo i consensi effettivamente desiderati dopo aver verificato il sistema.
+Disabilita tutte le funzioni mutative, verifica che non ci siano operazioni pendenti, esegui il backup e conserva in modo coerente database e marker quota/eliminazione. Segui [ripristino quota](ROLLBACK-QUOTA-SMS.md) prima di sostituire i file. Non cancellare o manipolare i ledger; se la migrazione crea un'attesa prudenziale di 24 ore con schema v3, attendi naturalmente. Dopo il riavvio prova prima la sola lettura. Ripristina solo i consensi effettivamente desiderati dopo aver verificato il sistema.
 
 ## Collaudo eseguito da repository pubblico il 1 gennaio 2027 · PASS
 

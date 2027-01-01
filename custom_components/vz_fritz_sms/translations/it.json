@@ -68,7 +68,8 @@
           "enable_send": "Consenti invio SMS",
           "target": "Numero destinatario (obbligatorio se invio attivo)",
           "enable_delete": "Consenti cancellazione selettiva (sperimentale, richiede lettura)",
-          "enable_manual_send": "Consenti invio manuale a numero confermato (separato da Notify)"
+          "enable_manual_send": "Consenti invio manuale a numero confermato (separato da Notify)",
+          "quota_profile": "Profilo quota SMS"
         }
       },
       "init": {
@@ -188,10 +189,11 @@
       "test_not_started_journal_full": "Test non iniziato: nessun SMS inviato. Il registro SMS contiene 100 o più messaggi: controllalo dall’interfaccia nativa del FRITZ!Box prima di riaprire la verifica.",
       "test_not_started_journal_unavailable": "Test non iniziato: nessun SMS inviato. Il router non ha fornito il registro SMS. Chiudi e riapri la verifica.",
       "test_not_started_journal_unreadable": "Test non iniziato: nessun SMS inviato. Il formato del registro SMS non è riconosciuto.",
-      "test_not_started_clock_hold": "Test non iniziato: nessun SMS inviato. Attesa prudenziale dopo variazione dell’orologio, riavvio o migrazione (fino a 60 minuti).",
-      "test_not_started_quota": "Test non iniziato: nessun SMS inviato. Limite di invio: attendi almeno un minuto; massimo cinque tentativi ogni ora.",
+      "test_not_started_clock_hold": "Test non iniziato: nessun SMS inviato. Attesa prudenziale dopo variazione dell’orologio, riavvio o migrazione (fino a 24 ore).",
+      "test_not_started_quota": "Invio non iniziato: quota raggiunta. Attendi almeno un minuto e la scadenza delle finestre mobili di un’ora e 24 ore.",
       "test_not_started_quota_store": "Test non iniziato: nessun SMS inviato. Il registro locale della quota non è disponibile o non è valido.",
-      "test_not_started_previous_changed": "Test non iniziato: nessun SMS inviato. L’esito precedente è cambiato: riapri la verifica e ricontrollalo."
+      "test_not_started_previous_changed": "Test non iniziato: nessun SMS inviato. L’esito precedente è cambiato: riapri la verifica e ricontrollalo.",
+      "invalid_quota_profile": "Seleziona un profilo quota valido."
     },
     "abort": {
       "journal_closed": "Registro chiuso, nessun testo salvato.",
@@ -218,8 +220,8 @@
       "manual_not_started_journal_full": "Invio non iniziato: il registro SMS contiene 100 o più messaggi. Controllalo dall’interfaccia nativa del FRITZ!Box.",
       "manual_not_started_journal_unavailable": "Invio non iniziato: il router non ha fornito il registro SMS.",
       "manual_not_started_journal_unreadable": "Invio non iniziato: il formato del registro SMS non è riconosciuto.",
-      "manual_not_started_clock_hold": "Invio non iniziato: attesa prudenziale dopo variazione dell’orologio, riavvio o migrazione (fino a 60 minuti).",
-      "manual_not_started_quota": "Invio non iniziato: limite di invio. Attendi almeno un minuto; massimo cinque tentativi ogni ora.",
+      "manual_not_started_clock_hold": "Invio non iniziato: attesa prudenziale dopo variazione dell’orologio, riavvio o migrazione (fino a 24 ore).",
+      "manual_not_started_quota": "Invio non iniziato: quota raggiunta. Attendi almeno un minuto e la scadenza delle finestre mobili di un’ora e 24 ore.",
       "manual_not_started_quota_store": "Invio non iniziato: il registro locale della quota non è disponibile o non è valido.",
       "manual_not_started_previous_changed": "Invio non iniziato: l’esito precedente è cambiato. Riapri e ricontrollalo.",
       "delete_status_none": "Nessun tentativo di cancellazione precedente.",
@@ -230,6 +232,14 @@
       "delete_status_unavailable": "Operazione interrotta. Verificati: {confirmed}. Incerti: {uncertain}. Non tentati: {remaining}.",
       "delete_status_store_error": "Registro esito non disponibile. Cancellazione bloccata; verifica il LAB.",
       "delete_result_partial": "Cancellazione parziale. Verificati: {confirmed}. Incerti: {uncertain}. Non tentati: {remaining}."
+    }
+  },
+  "selector": {
+    "quota_profile": {
+      "options": {
+        "prudente": "Prudente (1/min, 5/h, 20/24h)",
+        "domotica": "Domotica (1/min, 12/h, 30/24h)"
+      }
     }
   }
 }

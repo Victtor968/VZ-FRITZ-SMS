@@ -35,7 +35,7 @@ class DurableIntent(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RouterError,'migrazione'):await new.reserve()
         self.assertTrue(new.marker.exists())
         self.assertEqual((await new.status())['attempt_id'],1)
-        self.now+=3600;self.assertEqual(await self.budget().reserve(),2)
+        self.now+=86400;self.assertEqual(await self.budget().reserve(),2)
 
 class VerifyFlow(unittest.IsolatedAsyncioTestCase):
     async def test_uncertain_confirmation_cannot_resubmit_same_form(self):
