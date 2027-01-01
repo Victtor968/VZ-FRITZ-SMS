@@ -12,6 +12,7 @@ import logging
 import re
 import unicodedata
 from xml.etree import ElementTree as ET
+from typing import Literal
 import aiohttp
 import pyotp
 
@@ -28,11 +29,24 @@ class RouterBlockTimeError(RouterError):
         super().__init__(message)
         # The deadline permits only a fresh unauthenticated challenge check,
         # never credentials until the router explicitly reports BlockTime 0.
-        self.seconds = min(int(block_time), 3600) if re.fullmatch(r"[0-9]{1,10}", block_time) else 900
+        self.seconds = min(int(block_time), 3600) if re.fullmatch(r"[1-9][0-9]{0,9}", block_time) else 900
 
 
 class JournalCapacityError(RouterError):
     """The journal is larger than the managed size: no partial snapshot is ever used."""
+
+
+def _block_time(tree, *, missing):
+    """Only one plain direct BlockTime is a verified value."""
+    if tree.tag != "SessionInfo":
+        return ""
+    fields = [element for element in tree.iter()
+              if element.tag.rsplit("}", 1)[-1] == "BlockTime"]
+    if not fields:
+        return missing
+    if len(fields) != 1 or fields[0] not in tree.findall("BlockTime") or len(fields[0]):
+        return ""
+    return fields[0].text or ""
 
 
 class RouterUnavailableError(RouterError):
@@ -40,6 +54,8 @@ class RouterUnavailableError(RouterError):
 
 
 # Fixed local categories for translated diagnostics, never remote or user data.
+PreflightReason = Literal['other', 'connection', 'journal_full', 'journal_unavailable',
+                          'journal_unreadable', 'clock_hold', 'quota', 'quota_store', 'previous_changed']
 PREFLIGHT_REASONS = frozenset({'other', 'connection', 'journal_full', 'journal_unavailable', 'journal_unreadable',
                                'clock_hold', 'quota', 'quota_store', 'previous_changed'})
 
@@ -47,7 +63,7 @@ PREFLIGHT_REASONS = frozenset({'other', 'connection', 'journal_full', 'journal_u
 class SendPreflightError(RouterError):
     """Safe diagnostic before any SMS mutation."""
 
-    def __init__(self, message: str, reason: str = 'other') -> None:
+    def __init__(self, message: str, reason: PreflightReason = 'other') -> None:
         super().__init__(message)
         self.reason = reason
 
@@ -298,6 +314,7 @@ class RouterClient:
         self.session=session
         self._sid=None
         self.on_block_time = lambda seconds: None
+        self.on_block_clear = lambda: None
         self._lock=lock if lock is not None else RouterIOLock()
 
     async def _request(self, method: str, name: str, *, data=None, params=None, xml=False):
@@ -341,16 +358,22 @@ class RouterClient:
         await _permit(guard, authorize)
         self._sid=None
         tree=await self._request('GET','login_sid.lua',params={'version':'2'},xml=True)
-        if tree.findtext('BlockTime','')!='0':
-            self._raise_block_time('Router temporaneamente blocca gli accessi',tree.findtext('BlockTime',''))
+        block_time = _block_time(tree, missing='')
+        if block_time != '0':
+            self._raise_block_time('Router temporaneamente blocca gli accessi', block_time)
         after_challenge()
+        challenges = list(tree.iter('Challenge'))
+        if len(challenges) != 1 or challenges[0] not in tree.findall('Challenge') or len(challenges[0]):
+            raise RouterError('Challenge PBKDF2 non valido; nessun fallback MD5')
         challenge=tree.findtext('Challenge','')
         response=await asyncio.to_thread(challenge_response,challenge,self.password)
+        self.on_block_clear()
         await _permit(guard, authorize)
         tree=await self._request('POST','login_sid.lua',data={'version':'2','username':self.username,'response':response},xml=True)
         sid = tree.findtext('SID')
-        if tree.findtext('BlockTime','0')!='0':
-            self._raise_block_time('Risposta di accesso non verificabile',tree.findtext('BlockTime','0'))
+        block_time = _block_time(tree, missing='0')
+        if block_time != '0':
+            self._raise_block_time('Risposta di accesso non verificabile', block_time)
         if tree.tag != 'SessionInfo' or len(tree.findall('SID')) != 1:
             raise RouterError('Risposta di accesso non verificabile')
         if sid == '0000000000000000':
@@ -690,7 +713,7 @@ class RouterClient:
                     recheck_preflight=True
                     # Native options map failures to generic translated outcomes.
                     # Only fixed local diagnostics, never the SMS or router response.
-                    _LOGGER.warning("%s", err)
+                    _LOGGER.warning("SMS send preflight rejected (%s)", err.reason)
                     raise
                 if isinstance(err,RouterAuthError): raise
                 if isinstance(err,RouterUnavailableError):

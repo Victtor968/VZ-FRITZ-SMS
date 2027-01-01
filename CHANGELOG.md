@@ -1,5 +1,10 @@
 # Changelog
 
+## LAB · 0.5.2-dev.0 · localizzazione integrata (verifica in corso)
+
+- Cataloghi plancia IT/EN con fallback EN, motivi preflight stabili, metadato di sanitizzazione e traduzioni native per il servizio di esito e le eccezioni. Guide IT/EN.
+- Candidato di sviluppo con Q01/Q02, senza rilascio o promozione. Gate integrato e verifica hardware Q02 ancora da completare.
+
 ## LAB · SMS-Q02 (sviluppo, gate da completare)
 
 - Quarantena monotona invariata durante correzioni dell'orologio sullo stesso boot. Testimone del ledger condiviso per percorso canonico e conservato nel processo Core.
@@ -26,7 +31,7 @@
 
 - Pannello SMS responsivo, registro e direzioni, ricerca, anteprima, invio manuale e risposta vincolata al mittente verificato; gestione multipla con esito autorevole e invalidazione cache.
 - Consensi indipendenti, recheck di ruolo/configurazione, guardie di sessione e intento, quota SQLite persistente e guardia monotona, gestione dei risultati incerti, controllo capienza; nessun retry/auto-delete.
-- Localizzazione italiano/inglese, icona locale, guida router e demo sirena opzionale a consenso separato.
+- Menu nativi italiano/inglese, plancia in italiano, icona locale, guida router e demo sirena opzionale a consenso separato.
 - 309 test Python + 7 script Core, 98 JS, coperture effettive 100% misurate. Collaudo Raspberry e FRITZ!Box 6850 LTE / FRITZ!OS 8.25, iPhone fisico con ricezione 3/3 e operazioni selettive; audit 85,25/100. Limiti espliciti nel rapporto LAB. Gate di installazione pulita da repository pubblico superato, distinto dalla precedente fase privata: ZIP/clone anonimi, wizard Chrome, mock, riavvio, regressioni complete.
 
 ## Fasi LAB precedenti

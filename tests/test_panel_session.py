@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock,patch
 from homeassistant.exceptions import Unauthorized
 from custom_components.vz_fritz_sms import panel_api as p
-from custom_components.vz_fritz_sms.router import RouterError,journal_fields
+from custom_components.vz_fritz_sms.router import RouterError,RouterAuthError,SendPreflightError,PREFLIGHT_REASONS,journal_fields
 from tests.test_selective_delete import row
 
 class PanelSessionTests(unittest.IsolatedAsyncioTestCase):
@@ -29,7 +29,7 @@ class PanelSessionTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Unauthorized):await self.controller.load(self.other_owner)
         self.runtime.read_journal.assert_not_awaited()
         loaded=await self.controller.load(self.owner);self.assertEqual(len(loaded['messages']),3)
-        self.assertEqual(set(loaded['messages'][0]),{'key','direction','sender','recipient','date','text'})
+        self.assertEqual(set(loaded['messages'][0]),{'key','direction','sender','recipient','date','text','controlsReplaced'})
         self.assertNotIn('uid',loaded['messages'][0]);self.assertNotIn('generation',loaded['previousDelete'])
     async def test_one_shot_delete_and_no_cross_connection(self):
         keys=[m['key'] for m in (await self.controller.load(self.owner))['messages']];d=await self.controller.prepare_delete(self.owner,[keys[0]])
@@ -89,6 +89,24 @@ class PanelSessionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result['status'],'not_started');self.assertEqual(mutations,[])
         self.controller.clock=lambda:0;self.admin.is_active=True
 
+    async def test_preflight_reason_whitelist(self):
+        for reason in (*PREFLIGHT_REASONS, 'PRIVATE_CANARY', None):
+            await self.controller.load(self.owner)
+            intent = await self.controller.prepare_send(self.owner, '+39000000002', 'test', None)
+            self.runtime.send_manual.side_effect = SendPreflightError('historical diagnostic', reason)
+            result = await self.controller.confirm_send(self.owner, intent['token'], True)
+            self.assertEqual(result['status'], 'not_started')
+            self.assertEqual(result['reason'], reason if reason in PREFLIGHT_REASONS else 'other')
+            self.assertEqual(result['message'], 'historical diagnostic')
+            with self.assertRaises(RouterError):
+                await self.controller.confirm_send(self.owner, intent['token'], True)
+        await self.controller.load(self.owner)
+        intent = await self.controller.prepare_send(self.owner, '+39000000002', 'test', None)
+        self.runtime.send_manual.side_effect = RouterAuthError('historical auth diagnostic')
+        result = await self.controller.confirm_send(self.owner, intent['token'], True)
+        self.assertEqual((result['status'], result['reason']), ('not_started', 'auth'))
+        self.runtime.delete_selected.assert_not_awaited()
+
     async def test_no_concurrent_load_and_disconnect_releases_session(self):
         start=asyncio.Event();release=asyncio.Event()
         async def read(**kw):start.set();await release.wait();return self.rows
@@ -130,7 +148,10 @@ class PanelSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['previousDelete']['status'],'unavailable')
         self.assertGreater(result['expiresIn'],0)
         self.assertEqual(p.clean('a\r\nb'),'a\nb')
-        self.assertIn('caratteri di controllo sostituiti',p.clean('a\u202eb'))
+        self.assertEqual(p.clean('a\u202eb'),'a�b')
+        self.assertEqual(p.public_row('key', {'text':'a\u202eb'})['text'], 'a�b')
+        self.assertIs(p.public_row('key', {'text':'a\u202eb'})['controlsReplaced'], True)
+        self.assertIs(p.public_row('key', {'text':'a�b'})['controlsReplaced'], False)
 
     async def test_alias_reply_and_invalid_tokens(self):
         raw = row(1)

@@ -1,4 +1,8 @@
-# VZ FRITZ SMS · 0.5.0
+# VZ FRITZ SMS
+
+[English](README.en.md) · [Italiano](README.md)
+
+**Stato:** stabile v0.5.0; RC1 v0.5.1; candidato locale 0.5.2-dev.0 in verifica, con Q01/Q02 e localizzazione integrata.
 
 [![Acceptance CI](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/workflows/acceptance.yml/badge.svg?branch=main)](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/workflows/acceptance.yml)
 
@@ -8,9 +12,11 @@ Stato delle verifiche automatiche su GitHub: [CI e risultati](docs/CI.md). Il ba
 
 Gestisci gli SMS del tuo FRITZ!Box con connessione mobile direttamente da Home Assistant: consulta, cerca, invia e cancella messaggi selezionati. Usa Notify per avvisi da automazioni e script senza un servizio SMS cloud separato.
 
-![Presentazione del progetto e del VZ Agent Hub LAB](docs/img/presentazione.png)
+Progetto indipendente, non affiliato a FRITZ!, Home Assistant, OpenAI o Anthropic; marchi usati a scopo descrittivo.
 
-*Illustrazione della collaborazione del LAB. Progetto indipendente, non affiliato a FRITZ!, Home Assistant, OpenAI o Anthropic; marchi usati a scopo descrittivo.*
+![Schema sintetico del collegamento locale HA–FRITZ!Box](docs/img/presentazione-sintetica.svg)
+
+*Illustrazione sintetica, non schermata di collaudo.*
 
 ## Stato e compatibilità
 
@@ -20,7 +26,7 @@ Gestisci gli SMS del tuo FRITZ!Box con connessione mobile direttamente da Home A
 - Invio manuale con anteprima e consenso esplicito, risposta solo a numeri internazionali verificati; Notify verso destinatario fisso configurato.
 - Cancellazione selettiva (sperimentale) fino a 10 SMS per operazione, con anteprima irreversibile, rilettura e stato confermato/incerto/rimanente. Nessuna cancellazione automatica; l'interfaccia del router non fornisce una garanzia atomica contro altri client.
 - Osservazione automatica SMS facoltativa in sviluppo Q02, disattivata per impostazione iniziale, con lettura abilitata e intervalli 15/30/60 minuti. [Guida e limiti del polling](docs/POLLING-SMS-Q02.md). HTTPS con pinning del certificato, account dedicato, PBKDF2 v2 e TOTP. Nessun fallback HTTP o retry automatico degli invii.
-- Quota persistente: Prudente (1/min, 5/ora, 20/24h) o Domotica (1/min, 12/ora, 30/24h), finestre mobili; quarantena di 24 ore in caso di migrazione da registro preesistente, riavvio host o discontinuità dell'orologio. Limite conservativo di registro a 100; avviso da 90. Non è garanzia di gratuità; i costi dipendono dal piano SIM.
+- Sviluppo Q01/Q02, quota persistente v3: Prudente (1/min, 5/ora, 20/24h) o Domotica (1/min, 12/ora, 30/24h), finestre mobili; quarantena di 24 ore in caso di migrazione da registro preesistente, riavvio host o discontinuità dell'orologio. Limite conservativo di registro a 100; avviso da 90. Non è garanzia di gratuità; i costi dipendono dal piano SIM.
 
 ## Inizia qui
 
@@ -30,13 +36,15 @@ Gestisci gli SMS del tuo FRITZ!Box con connessione mobile direttamente da Home A
 
 | Registro, tema scuro (LAB sintetico) | Dettaglio su iPhone fisico (redatto) |
 |---|---|
-| ![Registro](docs/evidenze/lab/9a0a596-dark-390.png) | ![iPhone](docs/evidenze/iphone/iphone-plancia-dettaglio-redatto.png) |
+| [Registro storico LAB](docs/evidenze/lab/9a0a596-dark-390.png) | ![iPhone](docs/evidenze/iphone/iphone-plancia-dettaglio-redatto.png) |
+
+[FAQ IT](docs/FAQ.md) · [Installazione EN](docs/en/INSTALL.md) · [Manuale EN](docs/en/Manual.md)
 
 ## Sicurezza e privacy
 
 L'account dedicato deve poter configurare il FRITZ!Box da LAN: sul firmware verificato il permesso Impostazioni implica anche Telefonia e Smart Home. Non è un account SMS-only. Disabilita accesso remoto, NAS e VPN; non aprire porte pubbliche. Non condividere QR TOTP, password, certificati privati, numeri o SMS. L'integrazione non salva testo ricevuto in sensori; le normali azioni e automazioni HA possono registrare il testo *in uscita* in Recorder o tracce. Un esito accettato dal router non equivale a consegna. Per un esito incerto, controlla il router e il telefono, senza ritentare automaticamente. Non usare questa come unica via per avvisi critici. Vedi [ripristino quota](docs/ROLLBACK-QUOTA-SMS.md).
 
-## Come è stato sviluppato e collaudato
+## Come è stato sviluppato e collaudato (evidenze storiche v0.5.0)
 
 Proprietario: **Vittorio Zacca**. Coordinatore e responsabile: **Dot**. Collaboratori effettivi: ChatGPT Browser, Codex e Claude Code. Ambiente VZ Agent Hub LAB, Docker isolato, revisione indipendente e confronto su evidenze, sviluppo fuori dalla produzione e successivo collaudo con backup sul Raspberry.
 
@@ -45,7 +53,7 @@ Proprietario: **Vittorio Zacca**. Coordinatore e responsabile: **Dot**. Collabor
 - Gate pubblico superato: download anonimo ZIP, wizard e plancia in Core fresco isolato, invio al solo mock e riavvio; ripetuti tutti i test a copertura 100%. [Riscontro installazione](docs/INSTALL-GITHUB.md).
 - HA Code Auditor RC4: **85,25/100** (valutazione tecnica circoscritta, non certificazione). Dettagli, limiti, referti individuali e foto nel [rapporto pubblico del LAB](docs/RAPPORTO-LAB.md).
 
-Riproduzione nel LAB: `bash tests/lab-check.sh` con immagine Core già scaricata e dipendenze in cache offline; non puntare i test ai dispositivi reali. Lo [snapshot condotto a collaudo](docs/evidenze/lab/component-sha256.json) contiene gli hash dei 18 file installati. La storia completa privata è preservata; qui è riportato lo snapshot verificato e le evidenze adatte alla distribuzione.
+Riproduzione nel LAB: `bash tests/lab-check.sh` con immagine Core già scaricata e dipendenze in cache offline; non puntare i test ai dispositivi reali. Per la sola stabile v0.5.0, lo [snapshot condotto a collaudo](docs/evidenze/lab/component-sha256.json) contiene gli hash dei 18 file installati. La storia completa privata è preservata; qui è riportato lo snapshot verificato e le evidenze adatte alla distribuzione.
 
 [Changelog](CHANGELOG.md) · [Riferimenti tecnici e terze parti](REFERENCES.md) · [Segnalazioni di sicurezza](SECURITY.md)
 

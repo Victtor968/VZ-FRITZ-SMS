@@ -39,6 +39,7 @@ jobs:
             -v "$GITHUB_WORKSPACE:/candidate:ro" -w /candidate --entrypoint sh "$CORE_IMAGE" -c '
               set -eu
               python -c "import importlib.metadata as m; print(\"pyotp\",m.version(\"pyotp\"));print(\"coverage\",m.version(\"coverage\")); assert m.version(\"pyotp\")==\"2.10.0\" and m.version(\"coverage\")==\"7.18.1\""
+              python -m tests.check_native_i18n
               python -m coverage run --branch --source=custom_components.vz_fritz_sms -m tests.acceptance_unittest
               set -- tests/check_*_runtime.py
               test "$#" -eq 7

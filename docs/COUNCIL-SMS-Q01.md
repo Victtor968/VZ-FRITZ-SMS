@@ -27,3 +27,5 @@ Entrambi i revisori hanno confermato la raccomandazione nella seconda fase, dist
 ## Gate per futura implementazione
 
 Prove vere in Docker: finestre mobili e confini, concorrenza SQLite, tre percorsi condivisi, profilo aggiornato senza reset, migrazione e rollback, clock/reboot e perdita di alimentazione, registro 99/100/101, revoca sotto lock, falsificazione priorità, TOTP rifiutato, incertezza e assenza di retry, sentinelle privacy. Rapporto HA Code Auditor, revisione indipendente, copertura integrale senza esclusioni opportunistiche, CI Linux/macOS, interfaccia renderizzata e prova fisica autorizzata prima di una futura release. Tutti i valori riportati sono ipotesi e non sono configurabili nella 0.5.1 RC1.
+
+Nota editoriale: il limitatore RAM descritto nel referto riguarda la revisione precedente a Q01; la fase Q01 ha consolidato la quota nel ledger persistente.

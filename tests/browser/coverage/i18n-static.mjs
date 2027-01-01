@@ -16,18 +16,28 @@ function parity(it,en){
 }
 function checkSource(source){
   const tree=parse(source,{sourceType:'module'});
+  let visibleScope;
   function checkVisible(node){
     if(!node)return;
+    if(node.type==='Identifier'){
+      const binding=visibleScope?.getBinding(node.name),init=binding?.path.node.init;
+      if(binding?.constant&&init&&['StringLiteral','TemplateLiteral','ArrayExpression'].includes(init.type))checkVisible(init);
+    }
     if(node.type==='StringLiteral')assert.match(node.value,/^(?:|—| · |\. | )$/,'Hardcoded visible text: '+node.value);
+    if(node.type==='TemplateLiteral')for(const part of node.quasis)checkVisible({type:'StringLiteral',value:part.value.cooked});
+    if(node.type==='ArrayExpression')node.elements.forEach(checkVisible);
     if(node.type==='ConditionalExpression'){checkVisible(node.consequent);checkVisible(node.alternate);}
     if(node.type==='LogicalExpression'){checkVisible(node.left);checkVisible(node.right);}
     if(node.type==='BinaryExpression'&&node.operator==='+'){checkVisible(node.left);checkVisible(node.right);}
   }
   traverse(tree,{
     CallExpression(path){
+      visibleScope=path.scope;
       const {callee,arguments:args}=path.node;
       const name=callee.name||callee.property?.name;
-      if(name==='el')checkVisible(args[2]);
+      if(name==='el'&&args[0]?.value!=='style')checkVisible(args[2]);
+      if(name==='_announce'||name==='_meta')checkVisible(args[0]);
+      if(name==='append'||name==='replaceChildren')args.slice(callee.type==='Identifier'&&name==='append'?1:0).forEach(checkVisible);
       if(name==='button'||name==='field')checkVisible(args[0]);
       if(name==='field')checkVisible(args[2]);
       if(name==='setAttribute'&&['aria-label','title','placeholder'].includes(args[0]?.value))checkVisible(args[1]);
@@ -41,6 +51,7 @@ function checkSource(source){
       }
       if(['_t','t','translate'].includes(name)){
         const key=args[name==='translate'?1:0];
+        if(key?.type==='ConditionalExpression')for(const variant of [key.consequent,key.alternate])if(variant.type==='StringLiteral')assert.ok(Object.hasOwn(catalogs.en,variant.value),'Missing conditional key '+variant.value);
         if(key?.type==='StringLiteral'){
           assert.ok(Object.hasOwn(catalogs.en,key.value),'Missing key '+key.value);
           const params=args[name==='translate'?2:1];
@@ -51,7 +62,8 @@ function checkSource(source){
       }
     },
     AssignmentExpression(path){
-      if(['textContent','placeholder','title'].includes(path.node.left.property?.name))checkVisible(path.node.right);
+      visibleScope=path.scope;
+      if(['textContent','placeholder','title'].includes(path.node.left.property?.name) && !(path.node.left.property?.name==='textContent' && path.node.left.object?.name==='style'))checkVisible(path.node.right);
       if(path.node.left.property?.name==='innerHTML'){
         const right=path.node.right;
         assert.equal(right.type,'TemplateLiteral');
@@ -62,7 +74,9 @@ function checkSource(source){
     },
     BinaryExpression(path){
       if(['===','!==','==','!='].includes(path.node.operator)){
-        for(const node of [path.node.left,path.node.right]){
+        const operands=[path.node.left,path.node.right];
+        for(const [index,node] of operands.entries()){
+          if(node.type==='MemberExpression' && ['message','title','detail'].includes(node.property?.name||node.property?.value) && ['StringLiteral','TemplateLiteral'].includes(operands[1-index].type))assert.fail('Logic depends on message, title or detail text');
           assert.ok(!(node.type==='MemberExpression'&&node.object.type==='MemberExpression'&&node.object.property?.name==='_notice'&&node.property?.name==='title'),'Logic depends on notice title');
           assert.ok(!(node.type==='CallExpression'&&['_t','t','translate'].includes(node.callee.name||node.callee.property?.name)),'Logic depends on translated text');
         }
@@ -75,7 +89,7 @@ const sources=['vz-sms-panel.js','vz-sms-host.js'].map(file=>fs.readFileSync(new
 sources.forEach(checkSource);
 for(const key of Object.keys(catalogs.en)){
   const reference=key.replace(/_(one|other)$/,'');
-  assert.ok(sources.some(source=>source.includes("'"+reference+"'")),'Unused key '+key);
+  assert.ok(sources.some(source=>source.includes("'"+reference+"'")) || (key==='missing_translation' && fs.readFileSync(new URL('vz-sms-i18n.js',root),'utf8').includes("catalog['missing_translation']")),'Unused key '+key);
 }
 for(const key of Object.keys(catalogs.en).filter(k=>k.endsWith('_one'))){
   const other=key.replace(/_one$/,'_other');
@@ -90,4 +104,10 @@ assert.throws(()=>checkSource("button(t('missing_key'),fn);"),/Missing key/);
 assert.throws(()=>checkSource("t('selection_label',{wrong:1});"));
 assert.throws(()=>checkSource("if (notice.title === t('loaded')) {}"),/Logic depends/);
 assert.throws(()=>checkSource("if (this._notice.title === 'Registro caricato') {}"),/Logic depends/);
+assert.throws(()=>checkSource("if (result.message === 'historic text') {}"),/Logic depends/);
+assert.throws(()=>checkSource("if (result['message'] === `historic text`) {}"),/Logic depends/);
+assert.throws(()=>checkSource("this._announce('Untranslated announcement');"),/Hardcoded visible text/);
+assert.throws(()=>checkSource("const label='Untranslated'; this._announce(label);"),/Hardcoded visible text/);
+assert.throws(()=>checkSource("this._meta([['Label',value]]);"),/Hardcoded visible text/);
+assert.throws(()=>checkSource("node.append(`Untranslated text`);"),/Hardcoded visible text/);
 console.log('Catalog parity and static negative controls passed:',Object.keys(catalogs.en).length,'keys');

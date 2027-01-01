@@ -23,7 +23,7 @@ scadenza e poi verifica una nuova challenge pubblica. Il prossimo controllo
 è differito fino a un massimo di 60 minuti per durate numeriche e 15 minuti
 per durate mancanti o malformate. Questi limiti regolano solo la rilettura
 della challenge: nessuna credenziale viene trasmessa finché il router non
-restituisce esplicitamente BlockTime 0. Un valore ancora bloccante rinnova
+restituisce esplicitamente BlockTime 0 in un unico elemento diretto valido e una challenge PBKDF2 valida. Solo allora la scadenza precedente viene azzerata. Duplicati, elementi annidati o radice errata non autorizzano credenziali. Un valore ancora bloccante rinnova
 la pausa; non è necessario riavviare Core.
 La diagnosi espone solo codici di arresto (none, retired, block_time, capacity,
 auth, system_disabled). La cache HMAC volatile conserva fino a 1000
@@ -60,7 +60,7 @@ while a known BlockTime is active, setup defers its authentication check
 without requesting the router. The next unauthenticated challenge check is
 deferred at most 60 minutes for numeric durations, 15 minutes for malformed
 or missing durations. Credentials are sent only after the router explicitly
-reports BlockTime 0; a continued block renews the wait. Each cycle logs in, up to 96 times daily at 15 minutes. Diagnostics
+reports a single valid direct BlockTime 0 and a valid PBKDF2 challenge; only then is the prior deadline cleared. Duplicate, nested or malformed BlockTime elements do not authorize credentials. A continued block renews the wait. Each cycle logs in, up to 96 times daily at 15 minutes. Diagnostics
 expose bounded stop reason codes only. No SMS mutation, automatic send or
 delivery guarantee. Verify unread/new versus read direction, read side effects,
 router login log volume and invalid credentials with BlockTime on authorized

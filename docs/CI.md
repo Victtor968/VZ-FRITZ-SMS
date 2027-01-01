@@ -1,16 +1,18 @@
 # GitHub Actions: accettazione automatica
 
-Il workflow [Acceptance CI](../.github/workflows/acceptance.yml) esegue i test già presenti a ogni push e pull request verso main, e su richiesta manuale. Usa soltanto runner standard GitHub per repository pubblici; non usa credenziali del router, API a pagamento, cache persistenti o artifact storage. Se il repository diventa privato, i job non partono. Il codice della release 0.5.0 e il suo tag restano invariati.
+Il gate storico della stabile e il successivo gate RC1 sono documentati sotto. Per 0.5.2-dev.0 il gate integrato è ancora pendente; Dot eseguirà Core, browser e Hassfest in LAB.
+
+Il workflow [Acceptance CI](../.github/workflows/acceptance.yml) esegue i test già presenti a ogni push su qualsiasi ramo, pull request verso main, e su richiesta manuale. Usa soltanto runner standard GitHub per repository pubblici; non usa credenziali del router, API a pagamento, cache persistenti o artifact storage. Se il repository diventa privato, i job non partono. Il codice della release 0.5.0 e il suo tag restano invariati.
 
 - Python + Core: runner ARM64 Ubuntu 24.04, immagine Core 2026.12.4 fissata al digest originale, container privo di rete e sorgente in sola lettura. Inventario completo Python e tutti e sette i runtime Core; fallisce con test mancanti, skip, esclusioni o copertura inferiore al 100%.
-- JavaScript: Ubuntu 24.04 x64, Node 25.5.0, lockfile npm e Chromium Playwright 1.63.0; frontend effettivo strumentato, adapter sintetico. Inventario completo e 100% richiesto separatamente per istruzioni, funzioni, rami e linee. Nessuna prova fisica iPhone in CI.
+- JavaScript: Ubuntu 24.04 e macOS 26, Node 25.5.0, lockfile npm e Chromium Playwright 1.63.0; frontend effettivo strumentato, adapter sintetico. Inventario completo e 100% richiesto separatamente per istruzioni, funzioni, rami e linee. Nessuna prova fisica iPhone in CI.
 - Azioni ufficiali fissate a commit, token con sola lettura e nessun secret del progetto; risultati pubblici nei log e nei riepiloghi dei job.
 
 ## Fase 2 SMS-Q01 (candidato LAB)
 
 Il gate Python esegue esplicitamente `python -m tests.check_sms_q01_mutations` dopo i sette scenari Core. Ogni mutazione deve causare una failure di asserzione, senza errori o skip. Restano obbligatori inventario e coverage al 100%, zero esclusioni. Vedi [referto Fase 2](SMS-Q01-FASE2-REFERTO-CODEX.md).
 
-## Prima esecuzione indipendente
+## Prima esecuzione indipendente (storica, precedente alla correzione CI-01)
 
 Data: 1 gennaio 2027. Commit CI `ac37e57f8e007a3cbbd3368e58fbcdf87bd7ef6e`. [Run 53107742229](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/runs/53107742229).
 

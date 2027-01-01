@@ -11,7 +11,7 @@ Tutti i tentativi prenotati contano, inclusi quelli non iniziati e gli esiti inc
 
 ## Prima di aggiornare
 
-1. Disabilitare invio, invio manuale e cancellazione. Non eseguire operazioni pendenti.
+1. Disabilitare invio, invio manuale e cancellazione. Non eseguire operazioni pendenti. Disabilitare invio revoca la verifica: una successiva riattivazione richiede un test esplicito, potenzialmente a pagamento.
 2. Effettuare e verificare un backup coerente di Home Assistant, dell'integrazione e dei file del registro di quota, incluso l'indicatore di inizializzazione e l'eventuale journal SQLite. Non copiare file SQLite in scrittura.
 3. Ogni registro preesistente v0/v1/v2, anche vuoto, ha una finestra giornaliera ignota. La migrazione conserva ID ed esiti e avvia 24 ore di quarantena misurate dall’orologio monotono. Una nuova creazione verificata può inviare subito.
 4. Anche il riavvio host o una discontinuità dell'orologio impongono 24 ore intere di attesa. Durante una quarantena già attiva, una correzione del wall clock sullo stesso boot conserva la scadenza monotona; un nuovo boot o una regressione monotona ricomincia l’attesa. È la soluzione conservativa adottata per evitare un rebase non dimostrato. Le righe precedenti restano fino al termine della quarantena, quindi possono uscire dalla quota alla successiva prenotazione. Il reload di HA con continuità verificata conserva la scadenza.

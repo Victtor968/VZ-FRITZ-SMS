@@ -7,7 +7,8 @@ import asyncio
 import socket
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
+from pathlib import Path
 
 import voluptuous as vol
 from aiohttp import web, ClientSession
@@ -20,7 +21,7 @@ from homeassistant.setup import async_setup_component
 
 from custom_components import vz_fritz_sms as integration
 from custom_components.vz_fritz_sms import config_flow, panel_api, panel_host
-from custom_components.vz_fritz_sms.router import RouterClient, RouterError
+from custom_components.vz_fritz_sms.router import RouterClient, RouterError, SendUncertain, SendUncertainAuth, SendPreflightError
 from tests.check_sms_management_runtime import ManagementMock
 from tests.test_protocol import make_tls, SECRET, PASSWORD, TARGET
 
@@ -118,6 +119,14 @@ class PanelHostTests(RealCorePanelTests):
                 patch.object(panel_host, "__file__", empty + "/panel_host.py"):
             self.assertFalse(await panel_host.async_register(self.hass))
         self.assertNotIn(panel_host.PANEL_PATH, self.hass.data.get("frontend_panels", {}))
+        self.assertNotIn("panel_controller", state)
+        with tempfile.TemporaryDirectory() as partial:
+            frontend = Path(partial) / "frontend"
+            frontend.mkdir()
+            for name in ("vz-sms-panel.js", "vz-sms-host.js"):
+                (frontend / name).touch()
+            with patch.object(panel_host, "__file__", str(Path(partial) / "panel_host.py")):
+                self.assertFalse(await panel_host.async_register(self.hass))
         self.assertNotIn("panel_controller", state)
 
     async def test_full_frontend_publishes_admin_only_enabled_panel(self):
@@ -419,8 +428,9 @@ class NotifyTests(RealCorePanelTests):
     async def test_admin_context_sends_once_and_title_is_refused(self):
         await self.verify()
         self.assertTrue(self.entity().available)
-        with self.assertRaisesRegex(HomeAssistantError, "titolo"):
+        with self.assertRaisesRegex(HomeAssistantError, "titolo") as rejected:
             await self.notify(title="No")
+        self.assertEqual(rejected.exception.translation_key, "notify_title")
         self.assertEqual(self.mock.sends, [])
         await self.notify(context=Context(user_id=(await self.user("admin")).id))
         self.assertEqual(self.mock.sends, [(TARGET, "Synthetic notify")])
@@ -448,6 +458,26 @@ class NotifyTests(RealCorePanelTests):
     async def test_send_disabled_creates_no_entity(self):
         await self.set_options(enable_send=False)
         self.assertEqual(self.entry.runtime_data.notify_entities, [])
+
+
+    async def test_notify_translated_uncertain_and_preflight_errors(self):
+        await self.verify()
+        entity = self.entity()
+        for error, key in (
+            (SendUncertain("uncertain"), "notify_uncertain"),
+            (SendPreflightError("blocked", "quota"), "notify_quota"),
+            (SendPreflightError("unknown reason", "PRIVATE_CANARY"), "notify_failed"),
+            (SendPreflightError("malformed reason", None), "notify_failed"),
+            (SendUncertainAuth("uncertain auth"), "notify_uncertain_auth"),
+        ):
+            with patch.object(entity.runtime, "send_sms", new=AsyncMock(side_effect=error)):
+                with self.assertRaises(HomeAssistantError) as caught:
+                    await entity.async_send_message("Synthetic")
+                self.assertEqual(caught.exception.translation_domain, integration.DOMAIN)
+                self.assertEqual(caught.exception.translation_key, key)
+            self.assertEqual(self.mock.sends, [])
+        self.assertFalse(entity.available)
+        self.assertFalse(self.entry.options["verified_send"])
 
 
 if __name__ == "__main__":

@@ -44,10 +44,11 @@ class PollingTests(RealCorePanelTests):
         for mode, seconds in (("malformed_block", 900), ("huge_block", 3600), ("missing_block", 900)):
             self.mock.mode = mode
             start = len(self.mock.calls)
+            started_at = time.monotonic()
             with self.assertRaises(RouterBlockTimeError):
                 await self.entry.runtime_data.client.check()
             self.assertEqual(self.mock.calls[start:], [("/login_sid.lua", {"version": "2"})])
-            self.assertGreater(state["poll_block_until"] - time.monotonic(), seconds - 3)
+            self.assertGreaterEqual(state["poll_block_until"], started_at + seconds)
             self.assertLessEqual(state["poll_block_until"] - time.monotonic(), seconds)
             start = len(self.mock.calls)
             await self.hass.config_entries.async_reload(self.entry.entry_id)
@@ -64,8 +65,76 @@ class PollingTests(RealCorePanelTests):
             state["poll_block_until"] = time.monotonic() - 1
             await self.hass.config_entries.async_reload(self.entry.entry_id)
             self.assertEqual(self.entry.state.value, "loaded")
+            self.assertEqual(state["poll_block_until"], 0)
             self.assertIsNone(self.entry.runtime_data.poller)
             self.assertEqual((self.mock.sends, self.mock.deletes), ([], []))
+
+    async def test_blocktime_ambiguous_never_sends_credentials_or_clears_pause(self):
+        import time
+        from unittest.mock import AsyncMock
+        from xml.etree import ElementTree as ET
+        from tests.test_protocol import CH, SID
+        client = self.entry.runtime_data.client
+        state = self.hass.data["vz_fritz_sms"]
+        cases = (
+            "<BlockTime>0</BlockTime><BlockTime>60</BlockTime>",
+            "<BlockTime>60</BlockTime><BlockTime>0</BlockTime>",
+            "<BlockTime>0</BlockTime><BlockTime>0</BlockTime>",
+            "<x><BlockTime>0</BlockTime></x>",
+            "<BlockTime>0<x/>60</BlockTime>",
+            "<BlockTime>00</BlockTime>",
+            "<BlockTime/>",
+            "<BlockTime> </BlockTime>",
+            "<BlockTime xmlns='urn:synthetic'>0</BlockTime>",
+        )
+        for field in cases:
+            tree = ET.fromstring(f"<SessionInfo><Challenge>{CH}</Challenge>{field}</SessionInfo>")
+            with patch.object(client, "_request", AsyncMock(return_value=tree)) as request:
+                with self.assertRaises(RouterBlockTimeError):
+                    await client.check()
+                request.assert_awaited_once_with("GET", "login_sid.lua", params={"version":"2"}, xml=True)
+            self.assertGreater(state["poll_block_until"], time.monotonic())
+        wrong_root = ET.fromstring(f"<Other><Challenge>{CH}</Challenge><BlockTime>0</BlockTime></Other>")
+        with patch.object(client, "_request", AsyncMock(return_value=wrong_root)) as request:
+            with self.assertRaises(RouterBlockTimeError):
+                await client.check()
+            self.assertEqual(request.await_count, 1)
+        deadline = state["poll_block_until"]
+        for challenge in ("invalid", f"{CH}</Challenge><Challenge>{CH}", f"{CH}<x/>"):
+            tree = ET.fromstring(f"<SessionInfo><Challenge>{challenge}</Challenge><BlockTime>0</BlockTime></SessionInfo>")
+            with patch.object(client, "_request", AsyncMock(return_value=tree)) as request:
+                with self.assertRaises(RouterError):
+                    await client.check()
+                self.assertEqual(request.await_count, 1)
+            self.assertEqual(state["poll_block_until"], deadline)
+        nested = ET.fromstring(f"<SessionInfo><x><Challenge>{CH}</Challenge></x><BlockTime>0</BlockTime></SessionInfo>")
+        with patch.object(client, "_request", AsyncMock(return_value=nested)) as request:
+            with self.assertRaises(RouterError):
+                await client.check()
+            self.assertEqual(request.await_count, 1)
+        self.assertEqual(state["poll_block_until"], deadline)
+        valid = ET.fromstring(f"<SessionInfo><Challenge>{CH}</Challenge><BlockTime>0</BlockTime></SessionInfo>")
+        for fields in cases:
+            post = ET.fromstring(f"<SessionInfo><SID>0000000000000000</SID>{fields}</SessionInfo>")
+            revoked = []
+            with patch.object(client, "_request", AsyncMock(side_effect=[valid, post])) as request:
+                with self.assertRaises(RouterBlockTimeError):
+                    await client.check(on_auth_error=lambda: revoked.append(True))
+                self.assertEqual(request.await_count, 2)
+            self.assertEqual(revoked, [])
+            self.assertGreater(state["poll_block_until"], time.monotonic())
+        wrong_post = ET.fromstring("<Other><SID>0000000000000000</SID><BlockTime>0</BlockTime></Other>")
+        revoked = []
+        with patch.object(client, "_request", AsyncMock(side_effect=[valid, wrong_post])) as request:
+            with self.assertRaises(RouterBlockTimeError):
+                await client.check(on_auth_error=lambda: revoked.append(True))
+            self.assertEqual(request.await_count, 2)
+        self.assertEqual(revoked, [])
+        self.assertGreater(state["poll_block_until"], time.monotonic())
+        self.mock.mode = "normal"
+        await client.check()
+        self.assertEqual(state["poll_block_until"], 0)
+        self.assertEqual((self.mock.sends, self.mock.deletes), ([], []))
 
     async def test_native_polling_baseline_dedup_reload_and_lock(self):
         self.assertIsNone(self.entry.runtime_data.poller)

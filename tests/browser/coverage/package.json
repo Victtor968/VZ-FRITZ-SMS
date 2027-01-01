@@ -3,6 +3,8 @@
   "private": true,
   "version": "0.0.0",
   "dependencies": {
+    "@babel/parser": "7.29.21",
+    "@babel/traverse": "7.29.20",
     "istanbul-lib-coverage": "3.2.2",
     "istanbul-lib-instrument": "6.0.3",
     "playwright": "1.63.0"

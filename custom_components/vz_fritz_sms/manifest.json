@@ -10,11 +10,11 @@
     "@Victtor968"
   ],
   "config_flow": true,
-  "documentation": "https://github.com/Victtor968/VZ-FRITZ-SMS/blob/main/docs/Manuale.md",
+  "documentation": "https://github.com/Victtor968/VZ-FRITZ-SMS",
   "integration_type": "device",
   "iot_class": "local_polling",
   "requirements": [
     "pyotp>=2.10.0"
   ],
-  "version": "0.5.1"
+  "version": "0.5.2-dev.0"
 }

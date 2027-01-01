@@ -1,5 +1,7 @@
 # Product
 
+Historical product brief for the 0.4.0 development phase. Current documented evidence: [0.5.0 LAB report](docs/RAPPORTO-LAB.md), [RC1](docs/COLLAUDO-0.5.1-RC1-RASPBERRY.md), and [development changelog](CHANGELOG.md).
+
 <!-- impeccable:product-schema 1 -->
 
 ## Platform
@@ -22,7 +24,7 @@ Optional LAB-only demonstration with a fake siren switch and a native automation
 VZ FRITZ SMS original icon and Home Assistant native theme. Preserve the established Home 2.0 visual identity with compact hierarchy and restrained colors; operate-oriented design.
 
 ## Evidence on Hand
-Existing 0.4.0 screenshots in docs/evidenze/0.4.0 (synthetic only), exact source commit 11f3cd5 and 83 unit / 31 Core test scenarios, successful Raspberry read-only consultation. No physical deletion result yet.
+Historical 0.4.0 screenshots (synthetic only, retained in the LAB archive), exact source commit 11f3cd5 and 83 unit / 31 Core test scenarios, successful Raspberry read-only consultation. No physical deletion result yet.
 
 ## Product Principles
 - Function first; primary tools immediately visible, never hidden behind confusing menus.

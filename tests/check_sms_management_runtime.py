@@ -78,8 +78,8 @@ async def main():
           assert not mock.deletes and not mock.sends
           assert (await menu("management","delete_status"))["reason"]=="delete_status_none"
           print("DEFAULT_OFF_NO_MUTATION PASS")
-          f=await menu("management","received");assert "Ricevuto" in default(f,"journal") or "Received" in default(f,"journal");assert "Sent synthetic" not in default(f,"journal")
-          f=await menu("management","sent");assert "Inviato" in default(f,"journal") or "Sent" in default(f,"journal")
+          f=await menu("management","received");assert "↓" in default(f,"journal");assert "Sent synthetic" not in default(f,"journal")
+          f=await menu("management","sent");assert "↑" in default(f,"journal")
           print("FILTERED_NATIVE_VIEWS PASS")
           f=await menu("settings");r=await form(f,{"enable_send":True,"enable_read":True,"enable_delete":True,"enable_manual_send":True,"target":TARGET});assert r["type"]=="create_entry";await hass.async_block_till_done()
           f=await menu("verify");r=await form(f,{"confirm":True});assert r["type"]=="create_entry";await hass.async_block_till_done()

@@ -17,7 +17,7 @@ from homeassistant.components import websocket_api
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from . import _one, _state, settings
 from .const import CONF_ENABLE_READ, CONF_ENABLE_SEND, CONF_VERIFIED_SEND, CONF_ENABLE_DELETE, CONF_ENABLE_MANUAL_SEND
-from .router import RouterError, SendPreflightError, SendUncertain, JournalCapacityError, JOURNAL_THRESHOLD,deletion_index, deletion_selection, validate_target, validate_message
+from .router import RouterError, SendPreflightError, PREFLIGHT_REASONS, RouterAuthError, SendUncertain, JournalCapacityError, JOURNAL_THRESHOLD,deletion_index, deletion_selection, validate_target, validate_message
 
 TTL=300
 MAX_SESSIONS=8
@@ -27,17 +27,30 @@ MAX_PREPARATIONS=32
 def clean(value: object, single=False) -> str:
     if not isinstance(value,str):return ''
     value=value.replace('\r\n','\n').replace('\r','\n')
-    hidden=any(c not in '\n\t' and unicodedata.category(c) in {'Cc','Cf','Cs'} for c in value)
     value=''.join(c if c in '\n\t' or unicodedata.category(c) not in {'Cc','Cf','Cs'} else '�' for c in value)
-    if hidden:value+=' [caratteri di controllo sostituiti]'
     return ' '.join(value.split()) if single else value
 
 
-def first(row,keys,single=False):return next((clean(row[k],single) for k in keys if isinstance(row.get(k),str) and row[k]),'')
+def first(row, keys):
+    return next((row[k] for k in keys if isinstance(row.get(k), str) and row[k]), '')
 
 
-def public_row(key,row):
-    return {'key':key,'direction':row.get('direction','unknown'), 'sender':first(row,('sender','from'),True),'recipient':first(row,('recipient','receiver','to'),True),'date':first(row,('date','timestamp','time'),True),'text':first(row,('text','message','body','content'))}
+def public_row(key, row):
+    raw = {
+        'sender': first(row, ('sender', 'from')),
+        'recipient': first(row, ('recipient', 'receiver', 'to')),
+        'date': first(row, ('date', 'timestamp', 'time')),
+        'text': first(row, ('text', 'message', 'body', 'content')),
+    }
+    sanitized = any(
+        c not in '\r\n\t' and unicodedata.category(c) in {'Cc', 'Cf', 'Cs'}
+        for value in raw.values() for c in value
+    )
+    return {
+        'key': key, 'direction': row.get('direction', 'unknown'),
+        **{field: clean(value, field != 'text') for field, value in raw.items()},
+        'controlsReplaced': sanitized,
+    }
 
 
 def strict_bool(value):
@@ -259,9 +272,12 @@ class PanelController:
         await self.authorize(owner);s,intent=self._consume(owner,'send',token,confirm)
         try:
             await s.runtime.send_manual(intent['target'],intent['message'],intent['previous'],intent['reply'],authorize=lambda:self._authorize_mutation(owner,s))
-        except SendPreflightError as err:return {'status':'not_started','message':str(err)}
+        except SendPreflightError as err:
+            reason = err.reason if isinstance(err.reason, str) and err.reason in PREFLIGHT_REASONS else 'other'
+            return {'status':'not_started','reason':reason,'message':str(err)}
         except SendUncertain:return {'status':'uncertain','message':'Invio non confermato; verifica il registro, non ritentare automaticamente.'}
-        except RouterError:return {'status':'not_started','message':'Invio non iniziato. Verifica autorizzazioni e quota.'}
+        except RouterAuthError:return {'status':'not_started','reason':'auth','message':'Invio non iniziato. Verifica autorizzazioni e quota.'}
+        except RouterError:return {'status':'not_started','reason':'other','message':'Invio non iniziato. Verifica autorizzazioni e quota.'}
         finally:self._expire(id(owner),s)
         return {'status':'router_accepted','message':'Accettato dal router; consegna non verificata.'}
 

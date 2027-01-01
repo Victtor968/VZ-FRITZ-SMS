@@ -1,0 +1,38 @@
+# EXAMPLE: use only with a deliberately selected, verified VZ FRITZ SMS notify entity.
+# In the LAB this addresses a synthetic mock, never a real SIM.
+# If installed on a real HA, enabling the verified Notify can incur SIM charges;
+# each OFF -> ON transition attempts one SMS. Switch remains OFF at startup.
+input_boolean:
+  vz_sms_demo_enabled:
+    name: Enable demonstration SMS sending
+    initial: false
+  vz_sms_demo_alarm:
+    name: SMS demonstration siren
+    icon: mdi:alarm-light
+    initial: false
+
+automation:
+  - id: vz_sms_demo_alarm_notification
+    alias: "VZ SMS · sample virtual alarm"
+    description: "Teaching example: one notification when the synthetic siren is activated."
+    mode: single
+    variables:
+      # Set one exact entity_id only after checking its fixed recipient.
+      sms_target: ""
+    triggers:
+      - trigger: state
+        entity_id: input_boolean.vz_sms_demo_alarm
+        from: "off"
+        to: "on"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.vz_sms_demo_enabled
+        state: "on"
+      - condition: template
+        value_template: "{{ sms_target.startswith('notify.') and sms_target in integration_entities('vz_fritz_sms') and not is_state(sms_target, 'unavailable') and states[sms_target] is not none }}"
+    actions:
+      - action: notify.send_message
+        target:
+          entity_id: "{{ sms_target }}"
+        data:
+          message: "VZ SMS: virtual alarm activated. Demonstration example."

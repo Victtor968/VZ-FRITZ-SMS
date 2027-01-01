@@ -20,13 +20,15 @@ const hasToken = value => value !== null && value !== undefined && value !== '';
 const numberOK = value => typeof value === 'string' && E164.test(value);
 const messageValid = value => Boolean(value && typeof value.key === 'string' &&
   value.key.length && directions.has(value.direction) &&
+  (value.controlsReplaced === undefined || typeof value.controlsReplaced === 'boolean') &&
   ['sender', 'recipient', 'date', 'text'].every(k => typeof value[k] === 'string'));
 const snapshot = value => Object.freeze({
   key: value.key, direction: value.direction, sender: value.sender,
-  recipient: value.recipient, date: value.date, text: value.text
+  recipient: value.recipient, date: value.date, text: value.text,
+  controlsReplaced: value.controlsReplaced === true
 });
 const sameMessage = (a, b) => !!a && !!b &&
-  ['key', 'direction', 'sender', 'recipient', 'date', 'text'].every(k => a[k] === b[k]);
+  ['key', 'direction', 'sender', 'recipient', 'date', 'text', 'controlsReplaced'].every(k => a[k] === b[k]);
 const peer = (m,t) => m.direction === 'incoming' ? (m.sender || t('unknown_sender')) :
   m.direction === 'outgoing' ? (m.recipient || t('unknown_recipient')) :
   (m.sender || m.recipient || t('unknown_contact'));
@@ -903,8 +905,9 @@ export class VzSmsPanel extends HTMLElement {
         for (const m of p.preview) {
           const item = el('article','preview-item');
           append(item, el('h3','',directionLabel(m,this._t)),
-            this._meta([[this._t('from'),m.sender || '—'],[this._t('to'),m.recipient || '—'],[this._t('date'),dateLabel(m.date,this._t,this._locale)]]),
+            this._meta([[this._t('from'),m.sender || '—'],[this._t('to'),m.recipient || '—'],[this._t('date'),m.date || this._t('date_missing')]]),
             el('div','message-body',m.text || this._t('empty_body_display')));
+          if (m.controlsReplaced) item.append(el('p','muted small',this._t('controls_replaced')));
           list.append(item);
         }
         append(content,el('h3','',this._plural('delete_count',p.preview.length)),list);
@@ -1006,10 +1009,14 @@ export class VzSmsPanel extends HTMLElement {
       } else if (confirmedStatus) {
         this._tell(p.kind === 'send' ? 'send_accepted' : 'delete_confirmed',details,'success');
       } else {
-        // The legacy contract has no reason code. Only an exact, known
-        // historical response selects a local label; never render remote text.
+        const reasons = new Map([
+          ['auth','preflight_auth'], ['journal_full','preflight_journal_full'], ['journal_unavailable','preflight_journal_unavailable'],
+          ['journal_unreadable','preflight_journal_unreadable'], ['connection','preflight_connection'],
+          ['quota','preflight_quota'], ['quota_store','preflight_quota_store'],
+          ['clock_hold','preflight_clock_hold'], ['previous_changed','preflight_previous_changed']
+        ]);
         const failureKey = status === 'not_started'
-          ? (result.message === 'Registro SMS pieno o oltre la soglia prudenziale di 100: invio bloccato' ? 'legacy_full' : 'not_started')
+          ? (reasons.get(result.reason) ?? 'not_started')
           : 'negative_result';
         this._tell('operation_failed',report ? details : failureKey,'warning');
       }
@@ -1224,6 +1231,7 @@ export class VzSmsPanel extends HTMLElement {
       if (this._activeKey === m.key) open.setAttribute('aria-current','true');
       append(open,append(el('div','message-line'),el('span','peer',peer(m,this._t)),el('span','date',dateLabel(m.date,this._t,this._locale))),
         el('span','direction',directionLabel(m,this._t)),el('span','snippet',m.text || this._t('empty_body_display')));
+      if (m.controlsReplaced) open.append(el('span','small',this._t('controls_replaced')));
       row.append(open); list.append(row);
     }
     pane.append(list);
@@ -1292,6 +1300,7 @@ export class VzSmsPanel extends HTMLElement {
         const title = el('h2','',peer(m,this._t)); title.tabIndex = -1; title.dataset.focus = 'detail-title';
         append(detail,append(el('div','detail-head'),title,el('p','muted small',directionLabel(m,this._t) + ' · ' + dateLabel(m.date,this._t,this._locale))),
           this._meta([[this._t('from'),m.sender || '—'],[this._t('to'),m.recipient || '—']]),el('div','message-body',m.text || this._t('empty_body_display')));
+        if (m.controlsReplaced) detail.append(el('p','muted small',this._t('controls_replaced')));
         const actions = el('div','actions');
         const replyOK = m.direction === 'incoming' && numberOK(m.sender);
         append(actions,button(this._t('reply'),() => this._compose(m.key),{kind:'primary',disabled:!this._canSend() || !replyOK}),

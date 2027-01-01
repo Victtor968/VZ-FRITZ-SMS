@@ -216,7 +216,7 @@ await test('render failure after handed-off token cancels once, even if context 
 await test('modal cleanup render exception cancels token exactly once',async()=>{await mount();await load();await compose();await page.evaluate(async()=>{let p=lab.panel,render=p._render;let failed=false;p.shadowRoot.querySelector('dialog').showModal=()=>{throw new DOMException('synthetic native failure','InvalidStateError')};p._render=function(){render.call(this);if(!failed && this._notice?.code==='confirmation_unavailable' && this.shadowRoot.textContent.includes('Impossibile aprire')){failed=true;throw Error('synthetic render cleanup failure')}};try{await p._prepareSend()}finally{p._render=render}if(!failed)throw Error('render fault not triggered')});assert.equal((await calls()).filter(x=>x[0]==='cancel').length,1);assert.equal((await calls()).filter(x=>x[0]==='confirmSend').length,0);assert.equal(await page.evaluate(()=>lab.panel._pending),null)});
 await test('partial delete counts visible, uncertain operation remains blocked until review',async()=>{await mount({deleteResult:{status:'partial',confirmed:0,uncertain:1,remaining:0}});await load();await txt('OLD_CANARY_2026').click();await btn('Rivedi eliminazione').click();await page.getByRole('dialog').getByRole('checkbox').check();await btn('Elimina definitivamente').click();await page.waitForFunction(()=>lab.panel._phase==='');assert.match(await page.locator('vz-sms-panel .workspace > .notice').first().innerText(),/Incerti: 1/);assert.equal(await txt('Controllo del registro necessario').isVisible(),true);assert.equal(await btn('Nuovo SMS').isDisabled(),true);assert.equal((await calls()).filter(x=>x[0]==='confirmDelete').length,1)});
 await test('journal near capacity visible and full capacity blocks manual send',async()=>{await mount({journalWarning:'near'});await load();assert.equal(await page.locator('vz-sms-panel .workspace > .notice').first().getByText(/Registro vicino alla soglia/).isVisible(),true);assert.equal(await btn('Nuovo SMS').isDisabled(),false);await mount({journalWarning:'full',manual:false});await load();assert.equal(await page.locator('vz-sms-panel .workspace > .notice').first().getByText(/Registro pieno/).isVisible(),true);assert.equal(await btn('Nuovo SMS').isDisabled(),true);assert.equal(await btn('Seleziona').isDisabled(),false)});
-await test('specific preflight reason stays visible with safe text and no automatic retry',async()=>{await mount({confirmResult:{status:'not_started',message:'Registro SMS pieno o oltre la soglia prudenziale di 100: invio bloccato'}});await load();await compose();await btn('Rivedi SMS').click();await page.getByRole('dialog').getByRole('checkbox').check();await btn('Invia SMS').click();await page.waitForFunction(()=>lab.panel._phase==='');assert.match(await page.locator('vz-sms-panel .workspace > .notice').first().innerText(),/Registro SMS pieno/);assert.equal((await calls()).filter(x=>x[0]==='confirmSend').length,1)});
+await test('specific preflight reason stays visible with safe text and no automatic retry',async()=>{await mount({confirmResult:{status:'not_started',reason:'journal_full',message:'PRIVATE_CANARY'}});await load();await compose();await btn('Rivedi SMS').click();await page.getByRole('dialog').getByRole('checkbox').check();await btn('Invia SMS').click();await page.waitForFunction(()=>lab.panel._phase==='');assert.match(await page.locator('vz-sms-panel .workspace > .notice').first().innerText(),/Registro SMS pieno/);assert.equal((await calls()).filter(x=>x[0]==='confirmSend').length,1)});
 await test('unknown direction filter is explicit, conditional and never grants deletion',async()=>{await mount();await load();const unknown=page.getByRole('button',{name:'Ignote · direzione sconosciuta',exact:true});assert.equal(await unknown.isVisible(),true);await unknown.click();assert.equal(await unknown.getAttribute('aria-pressed'),'true');assert.equal((await rows()).length,1);assert.match((await rows())[0],/UNKNOWN ENTRY/);await btn('Seleziona').click();assert.equal(await page.getByRole('checkbox').first().isDisabled(),true);await txt('UNKNOWN ENTRY').click();assert.equal(await btn('Rispondi').isDisabled(),true);assert.equal(await btn('Rivedi eliminazione').last().isDisabled(),true);assert.equal(await page.getByText(/numero internazionale/).isVisible(),true);assert.equal((await calls()).length,1);await mount({rows:[{key:'one',direction:'incoming',sender:'LAB',recipient:'',date:'2026-01-01',text:'Solo noto'}]});await load();assert.equal(await unknown.count(),0);assert.equal((await rows()).length,1)});
 await test('compact cancellation at mobile width, dismiss restores focus and preserves selection',async()=>{await page.setViewportSize({width:320,height:568});try{await mount();await load();await btn('Seleziona').click();await page.getByRole('checkbox',{name:/Seleziona SMS 1:/}).check();await btn('Rivedi eliminazione').click();await page.getByRole('dialog').getByRole('button',{name:'Annulla',exact:true}).click();const n=panel().locator('.cancel-feedback');assert.equal(await n.isVisible(),true);assert.match(await n.innerText(),/Nessuna conferma inviata/);assert.equal(await page.getByRole('checkbox',{name:/Seleziona SMS 1:/}).isChecked(),true);const dim=await page.evaluate(()=>{let r=lab.panel.shadowRoot,notice=r.querySelector('.cancel-feedback'),selection=r.querySelector('.selection'),first=r.querySelector('.message-row');return {notice:notice.getBoundingClientRect().height,selection:selection.getBoundingClientRect().height,first:first.getBoundingClientRect().bottom,width:document.documentElement.scrollWidth,buttons:[...r.querySelectorAll('.filters button,.cancel-feedback button,.selection button')].map(e=>[e.getBoundingClientRect().width,e.getBoundingClientRect().height])}});assert.ok(dim.notice<=64,JSON.stringify(dim));assert.ok(dim.selection<=65,JSON.stringify(dim));assert.ok(dim.first<=568,JSON.stringify(dim));assert.equal(dim.width,320);assert.ok(dim.buttons.every(([w,h])=>w>=44&&h>=44));await page.getByRole('button',{name:'Chiudi notifica di annullamento'}).click();assert.equal(await n.count(),0);assert.equal(await page.getByRole('checkbox',{name:/Seleziona SMS 1:/}).isChecked(),true);assert.equal(await page.evaluate(()=>lab.panel.shadowRoot.activeElement?.dataset.focus),'select');assert.equal((await calls()).filter(x=>x[0]==='confirmDelete').length,0)}finally{await page.setViewportSize({width:390,height:844})}});
 
@@ -404,7 +404,7 @@ await test('locale preference, fallback and catalog interpolation',async()=>{
       formatNumber('it',12345),pluralKey('en',1,'messages'),pluralKey('en',2,'messages')
     ];
   });
-  assert.deepEqual(result,['it','en','it','en','The server returned a negative outcome.','The server returned a negative outcome.','Select SMS 1: Received, <CANARY>, raw, {index}','12.345','messages_one','messages_other']);
+  assert.deepEqual(result,['it','en','it','en','Testo non disponibile','Text unavailable','Select SMS 1: Received, <CANARY>, raw, {index}','12.345','messages_one','messages_other']);
 });
 await test('runtime language change preserves draft and lease, revokes unread consent',async()=>{
   await mount();await load();
@@ -480,6 +480,30 @@ await test('host demo language follows HA without replacing view or service call
   assert.equal(await page.evaluate(()=>lab.oldView===lab.host.view),true);
   assert.deepEqual(await calls(),[]);
 });
+async function assertPseudoSurface(demo=false){
+  const violations=await page.evaluate(demo=>{
+    const root=demo?lab.host.demo:lab.panel.shadowRoot;
+    const values=new Set((lab.rows??[]).flatMap(row=>[row.sender,row.recipient,row.date,row.text]));
+    values.add('SYNTHETIC {index} <tag>');values.add('+39000000000');
+    const invalid=[];
+    const acceptable=value=>!value.trim()||/^[\s—·.,:!?0-9]+$/u.test(value)||values.has(value)||value==='SMS'||/⟦[^⟧]*⟧/u.test(value);
+    const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+    while(walker.nextNode()){
+      const node=walker.currentNode, parent=node.parentElement;
+      if(!parent||parent.closest('style,script')||!parent.getClientRects().length)continue;
+      if(parent.classList.contains('date'))continue; // Date data formatted by Intl, not a catalog label.
+      if(!acceptable(node.textContent))invalid.push(node.textContent);
+    }
+    for(const element of [root,...root.querySelectorAll('[aria-label],[aria-description],[aria-valuetext],[placeholder],[title]')]){
+      if(!element.getAttribute)continue;
+      for(const attr of ['aria-label','aria-description','aria-valuetext','placeholder','title']){
+        const value=element.getAttribute(attr);if(value&&!acceptable(value))invalid.push(attr+': '+value);
+      }
+    }
+    return invalid;
+  },demo);
+  assert.deepEqual(violations,[]);
+}
 await test('synthetic render matrix IT EN fallback pseudo with font stress',async()=>{
   const screenshots=path.join(dir,'i18n-synthetic');fs.mkdirSync(screenshots,{recursive:true});
   for(const [width,height] of [[320,568],[390,844],[1280,900]]) {
@@ -505,7 +529,7 @@ await test('synthetic render matrix IT EN fallback pseudo with font stress',asyn
       assert.equal(await panel().getAttribute('lang'),language==='it-CH'?'it':'en');
       assert.equal(await txt('OLD_CANARY_2026').isVisible(),true);
       assert.equal(await txt('not date').isVisible(),true);
-      if(pseudo)assert.match(await panel().locator('h1').textContent(),/⟦.*[áéíóú].*⟧/);
+      if(pseudo){assert.match(await panel().locator('h1').textContent(),/⟦.*[áéíóú].*⟧/);await assertPseudoSurface();}
       const geometry=await panel().evaluate(p=>{
         const shell=p.shadowRoot.querySelector('.shell');
         return {overflow:shell.scrollWidth-shell.clientWidth,targets:[...p.shadowRoot.querySelectorAll('button')].filter(b=>b.getClientRects().length).every(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().width>=44)};
@@ -517,6 +541,7 @@ await test('synthetic render matrix IT EN fallback pseudo with font stress',asyn
       await panel().locator('[data-focus=new]').click();
       await panel().locator('#vz-recipient').fill('+39000000000');
       await panel().locator('#vz-body').fill('SYNTHETIC {index} <tag>');
+      if(pseudo)await assertPseudoSurface();
       await page.screenshot({path:path.join(screenshots,width+'-'+language+'-'+dark+'-compose.png')});
       await panel().locator('[data-focus=prepare-send]').click();
       const dlg=page.getByRole('dialog');await dlg.waitFor();
@@ -524,6 +549,7 @@ await test('synthetic render matrix IT EN fallback pseudo with font stress',asyn
       assert.equal(await dlg.getByRole('checkbox').isChecked(),false);
       assert.equal(await dlg.locator('.dialog-actions button').last().isDisabled(),true);
       assert.equal(await dlg.evaluate(d=>d.scrollWidth<=d.clientWidth+1),true);
+      if(pseudo)await assertPseudoSurface();
       await page.screenshot({path:path.join(screenshots,width+'-'+language+'-'+dark+'-modal.png')});
       await dlg.locator('[data-focus=dialog-cancel]').click();
       await panel().locator('[data-focus=back]').click();
@@ -534,11 +560,107 @@ await test('synthetic render matrix IT EN fallback pseudo with font stress',asyn
       assert.equal(await dlg.getByRole('checkbox').isChecked(),false);
       assert.equal(await dlg.locator('.dialog-actions button').last().isDisabled(),true);
       assert.equal(await dlg.evaluate(d=>d.scrollWidth<=d.clientWidth+1),true);
+      if(pseudo)await assertPseudoSurface();
       await page.screenshot({path:path.join(screenshots,width+'-'+language+'-'+dark+'-delete.png')});
       await dlg.locator('[data-focus=dialog-cancel]').click();
       assert.equal((await calls()).filter(x=>x[0].startsWith('confirm')).length,0);
     }
   }
+});
+await test('preflight codes are localized and arbitrary reason or historical message is ignored',async()=>{
+  for(const [reason,key] of [
+    ['auth','preflight_auth'],['journal_full','preflight_journal_full'],
+    ['journal_unavailable','preflight_journal_unavailable'],['journal_unreadable','preflight_journal_unreadable'],
+    ['connection','preflight_connection'],['quota','preflight_quota'],['quota_store','preflight_quota_store'],
+    ['clock_hold','preflight_clock_hold'],['previous_changed','preflight_previous_changed'],
+    ['__proto__','not_started'],['PRIVATE_CANARY','not_started'],[undefined,'not_started']
+  ]){
+    await mount({confirmResult:{status:'not_started',reason,message:'Registro SMS pieno o oltre la soglia prudenziale di 100: invio bloccato'}});
+    await load();await compose();await btn('Rivedi SMS').click();
+    await page.getByRole('dialog').getByRole('checkbox').check();await btn('Invia SMS').click();
+    await page.waitForFunction(()=>lab.panel._phase==='');
+    const expected=await page.evaluate(async key=>(await import('/vz-sms-i18n.js')).catalogs.it[key],key);
+    assert.equal(await txt(expected).isVisible(),true);
+    await page.evaluate(()=>lab.panel.hass={...lab.panel.hass,language:'en'});
+    const english=await page.evaluate(async key=>(await import('/vz-sms-i18n.js')).catalogs.en[key],key);
+    assert.equal(await txt(english).isVisible(),true);
+    assert.doesNotMatch(await panel().locator('.workspace > .notice').first().innerText(),/Registro SMS pieno|PRIVATE_CANARY/);
+    assert.equal((await calls()).filter(x=>x[0]==='confirmSend').length,1);
+  }
+});
+await test('control replacement metadata is translated without changing SMS or authorizing deletion',async()=>{
+  const text='SYNTHETIC � <tag>';
+  await mount({rows:[{key:'synthetic',direction:'incoming',sender:'LAB',recipient:'',date:'2026-01-01',text,controlsReplaced:true}]});
+  await load();
+  assert.equal(await txt('Caratteri di controllo sostituiti').isVisible(),true);
+  await txt(text).click();
+  assert.equal(await panel().locator('.message-body').textContent(),text);
+  await page.evaluate(()=>lab.panel.hass={...lab.panel.hass,language:'en'});
+  assert.equal(await txt('Control characters replaced').last().isVisible(),true);
+  await panel().locator('[data-focus=delete-one]').click();
+  const dlg=page.getByRole('dialog');await dlg.waitFor();
+  assert.equal(await dlg.getByText('Control characters replaced').isVisible(),true);
+  assert.equal(await dlg.locator('.message-body').textContent(),text);
+  assert.equal(await dlg.getByRole('checkbox').isChecked(),false);
+  assert.equal((await calls()).filter(x=>x[0].startsWith('confirm')).length,0);
+  await dlg.locator('[data-focus=dialog-cancel]').click();
+});
+await test('localized dates preserve exact source in deletion preview and reject malformed metadata',async()=>{
+  const data=[
+    {key:'iso',direction:'incoming',sender:'LAB',recipient:'',date:'2026-01-15T12:34:56.123+00:00',text:'ISO_CANARY',controlsReplaced:false},
+    {key:'civil',direction:'incoming',sender:'LAB',recipient:'',date:'15/01/2026 10:11:12',text:'CIVIL_CANARY'},
+    {key:'date',direction:'incoming',sender:'LAB',recipient:'',date:'2026-01-15',text:'DATE_CANARY'},
+    {key:'empty',direction:'incoming',sender:'LAB',recipient:'',date:'',text:'EMPTY_DATE_CANARY'}
+  ];
+  await mount({rows:data});await load();
+  const dates=()=>panel().locator('.message-row .date').allTextContents();
+  assert.ok((await dates()).slice(0,3).every(value=>/gen/i.test(value)));
+  assert.match((await dates())[0],/15 gen/i);
+  await page.evaluate(()=>lab.panel.hass={...lab.panel.hass,language:'en'});
+  assert.ok((await dates()).slice(0,3).every(value=>/Jan/i.test(value)));
+  for(const [body,date] of [['ISO_CANARY',data[0].date],['EMPTY_DATE_CANARY',null]]){
+    await txt(body).click();await panel().locator('[data-focus=delete-one]').click();
+    const dlg=page.getByRole('dialog');await dlg.waitFor();
+    if(date)assert.equal(await dlg.getByText(date,{exact:true}).isVisible(),true);
+    else assert.equal(await dlg.getByText(await page.evaluate(async()=> (await import('/vz-sms-i18n.js')).catalogs.en.date_missing),{exact:true}).isVisible(),true);
+    assert.equal(await dlg.getByRole('checkbox').isChecked(),false);
+    await dlg.locator('[data-focus=dialog-cancel]').click();
+    await panel().locator('[data-focus=back]').click();
+  }
+  assert.equal((await calls()).filter(x=>x[0].startsWith('confirm')).length,0);
+  await mount({rows:[{...data[0],controlsReplaced:'true'}]});
+  await btn('Carica messaggi').click();
+  await page.waitForFunction(()=>lab.panel._phase==='');
+  assert.equal(await rows().then(r=>r.length),0);
+});
+await test('demo status does not rewrite on repeated HA updates and revocation is safe',async()=>{
+  await page.evaluate(()=>lab.mountHost());
+  await page.getByText('Info e demo',{exact:false}).first().click();
+  await page.getByRole('switch',{name:'Attiva sirena'}).click();
+  await page.waitForFunction(()=>lab.host.demo.querySelector('.demo-status').dataset.code==='demo_on_done');
+  const changes=await page.evaluate(async()=>{
+    const status=lab.host.demo.querySelector('.demo-status');
+    let mutations=0;const observer=new MutationObserver(records=>mutations+=records.length);
+    observer.observe(status,{childList:true,characterData:true,subtree:true});
+    lab.host.hass={...lab.hass};lab.host.hass={...lab.hass};
+    await Promise.resolve();observer.disconnect();return mutations;
+  });
+  assert.equal(changes,0);
+  await page.evaluate(async()=>{
+    const {catalogs}=await import("/vz-sms-i18n.js");
+    lab.host._t=key=>"⟦"+catalogs.en[key]+"⟧";lab.host.updateDemo();
+  });
+  await assertPseudoSurface(true);
+  await page.evaluate(()=>{delete lab.host._t;lab.host.updateDemo()});
+  await page.evaluate(()=>{
+    lab.hass.callService=()=>new Promise(resolve=>lab.releaseDemo=resolve);
+    lab.host.hass=lab.hass;
+  });
+  await page.getByRole('switch',{name:'Disattiva sirena'}).click();
+  await page.waitForFunction(()=>lab.releaseDemo);
+  await page.evaluate(()=>{lab.host.hass={...lab.hass,user:{id:'test',is_admin:false}};lab.releaseDemo()});
+  await page.waitForFunction(()=>!lab.host.demoBusy);
+  assert.equal(await page.evaluate(()=>lab.host.view===null&&lab.host.demo===null),true);
 });
 const map=createCoverageMap(JSON.parse(fs.readFileSync(path.join(dir,'coverage-zero.json'))));
 const frameCoverage=await page.evaluate(()=>lab.frameCoverage||null);if(frameCoverage)map.merge(frameCoverage);map.merge(await page.evaluate(()=>window.__coverage__||{}));for(const cov of timezoneCoverage)map.merge(cov);const summary=map.getCoverageSummary().data;fs.writeFileSync(path.join(dir,partial?'partial-coverage.json':'functional-coverage.json'),JSON.stringify(map.toJSON(),null,2));fs.writeFileSync(path.join(dir,partial?'partial-results.json':'functional-results.json'),JSON.stringify({partial,browserVersion,results,errors,summary},null,2));console.log(JSON.stringify({pass:results.filter(x=>x.pass).length,fail:results.filter(x=>!x.pass).length,errors,summary}));await browser.close();server.close();if(!results.length||results.some(x=>!x.pass)||errors.length||(!partial&&['statements','functions','branches','lines'].some(k=>summary[k].covered!==summary[k].total)))process.exitCode=1;

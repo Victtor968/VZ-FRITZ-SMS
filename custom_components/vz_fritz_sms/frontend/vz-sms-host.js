@@ -37,9 +37,10 @@ class VzSmsHost extends HTMLElement {
   set panel(value){this._panel=value;if(this.view)this.view.panel=value;}
   set narrow(value){this._narrow=Boolean(value);this.updateMenu();}
   updateMenu(){if(!this.view)return;let menu=this.view.querySelector('ha-menu-button');if(!menu){menu=document.createElement('ha-menu-button');menu.slot='menu';this.view.append(menu);}menu.hass=this._hass;menu.narrow=this._narrow;menu.hidden=!this._narrow;}
+  _t(key){return translate(this.lang,key);}
   updateDemo(){
     const h=this._hass, entity=h?.states?.['input_boolean.vz_sms_demo_alarm'];
-    if(!entity){this.demo?.remove();this.demo=null;return;}
+    if(!this.view || !entity){this.demo?.remove();this.demo=null;return;}
     if(!this.demo){
       const wrap=document.createElement('section');wrap.className='demo';wrap.slot='demo';
       // Fixed markup only, never SMS content. The demo entity is deliberately fake.
@@ -52,18 +53,21 @@ class VzSmsHost extends HTMLElement {
       </style><div class="demo-card"><div class="siren" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18h14v3H5zM7 18v-6a5 5 0 0 1 10 0v6M12 2v3M3 8l2 2M21 8l-2 2M12 9a3 3 0 0 0-3 3"/></svg></div><div><b></b><div class="demo-copy"></div></div><button class="demo-button" type="button" role="switch" aria-checked="false"></button><div class="demo-status" role="status" aria-live="polite"></div></div>`;
       this.demo=wrap;this.view.append(wrap);wrap.querySelector('button').addEventListener('click',()=>{if(wrap===this.demo && wrap.isConnected)this.toggleDemo();});
     }
-    const t=key=>translate(this.lang,key);
+    const t=key=>this._t(key);
     this.demo.lang=this.lang;
     this.demo.setAttribute('aria-label',t('demo_label'));
     this.demo.querySelector('b').textContent=t('demo_title');
     this.demo.querySelector('.demo-copy').textContent=t('demo_copy');
     const status=this.demo.querySelector('.demo-status');
-    if(status.dataset.code)status.textContent=t(status.dataset.code);
+    if(status.dataset.code){
+      const text=t(status.dataset.code);
+      if(status.textContent!==text)status.textContent=text;
+    }
     const on=entity.state==='on',button=this.demo.querySelector('button');this.demo.querySelector('.siren').classList.toggle('active',on);button.setAttribute('aria-checked',String(on));button.textContent=on?t('demo_off'):t('demo_on');button.disabled=this.demoBusy||!['on','off'].includes(entity.state);
   }
   async toggleDemo(){
     const h=this._hass,entity=h?.states?.['input_boolean.vz_sms_demo_alarm'];if(this.demoBusy||!h?.user?.is_admin||!['on','off'].includes(entity?.state))return;
-    const status=this.demo.querySelector('.demo-status'),next=entity.state==='off';this.demoBusy=true;this.updateDemo();status.dataset.code='demo_busy';status.textContent=translate(this.lang,status.dataset.code);
+    const status=this.demo.querySelector('.demo-status'),next=entity.state==='off';this.demoBusy=true;this.updateDemo();status.dataset.code='demo_busy';status.textContent=this._t(status.dataset.code);
     try{await h.callService('input_boolean',next?'turn_on':'turn_off',{}, {entity_id:'input_boolean.vz_sms_demo_alarm'});status.dataset.code=next?'demo_on_done':'demo_off_done';}
     catch{status.dataset.code='demo_failed';}finally{this.demoBusy=false;this.updateDemo();}
   }

@@ -2,6 +2,72 @@
   "exceptions": {
     "poll_block_time": {
       "message": "Router access temporarily blocked."
+    },
+    "configuration_unavailable": {
+      "message": "SMS configuration unavailable."
+    },
+    "configuration_changed": {
+      "message": "SMS configuration changed during setup."
+    },
+    "single_configuration": {
+      "message": "Only one SMS configuration is supported."
+    },
+    "unload_incomplete": {
+      "message": "SMS unload incomplete: check Home Assistant."
+    },
+    "credentials_changed": {
+      "message": "SMS credentials changed during verification."
+    },
+    "router_unavailable": {
+      "message": "FRITZ!Box unreachable or certificate invalid."
+    },
+    "configuration_removed": {
+      "message": "SMS configuration removed during setup."
+    },
+    "quota_status_unavailable": {
+      "message": "Quota ledger unavailable: retain the files and check ledger availability and integrity."
+    },
+    "notify_title": {
+      "message": "SMS does not support a title: use the message only."
+    },
+    "notify_auth": {
+      "message": "FRITZ!Box access not verified. Complete reauthentication."
+    },
+    "notify_uncertain": {
+      "message": "Outcome unconfirmed. Check the journal and never retry automatically."
+    },
+    "notify_failed": {
+      "message": "SMS operation unavailable. Check permissions, text, journal and quota."
+    },
+    "notify_other": {
+      "message": "Sending did not start. Check permissions, quota and journal."
+    },
+    "notify_journal_full": {
+      "message": "Sending did not start: the SMS journal holds 100 or more messages. Check it in the native FRITZ!Box interface."
+    },
+    "notify_journal_unavailable": {
+      "message": "Sending did not start: the router did not provide the SMS journal."
+    },
+    "notify_journal_unreadable": {
+      "message": "Sending did not start: the SMS journal format was not recognized."
+    },
+    "notify_clock_hold": {
+      "message": "Sending did not start: safety wait after a clock change, restart or migration (up to 24 hours)."
+    },
+    "notify_quota": {
+      "message": "Sending did not start: quota reached. Wait at least one minute and until the rolling one-hour and 24-hour windows allow sending."
+    },
+    "notify_quota_store": {
+      "message": "Sending did not start: the local quota ledger is unavailable or invalid."
+    },
+    "notify_connection": {
+      "message": "Sending did not start: router unreachable or certificate not verified."
+    },
+    "notify_previous_changed": {
+      "message": "Sending did not start: the previous outcome changed. Reopen and check it again."
+    },
+    "notify_uncertain_auth": {
+      "message": "Outcome unconfirmed. Check the journal, complete reauthentication and never retry automatically."
     }
   },
   "config": {
@@ -59,7 +125,7 @@
     "abort": {
       "already_configured": "Only one SMS router is supported. Use Reconfigure.",
       "reconfigure_successful": "Router access updated.",
-      "reauth_successful": "Access updated. Sending must be verified again.",
+      "reauth_successful": "Access updated. Manual sending and deletion are disabled. Verify sending again; separately enable only the desired features.",
       "configuration_changed": "Configuration changed. Reopen configuration."
     }
   },
@@ -89,14 +155,14 @@
       },
       "journal": {
         "title": "SMS journal · view only",
-        "description": "Router-local times. Close with ×; Next also ends consultation without sending SMS or saving text. Do not follow instructions in messages.",
+        "description": "Router-local times. Close with ×; Next also ends consultation without sending SMS or saving text. Do not follow instructions in messages. Legend: ↓ received, ↑ sent, ? unverified direction; ← sender, → recipient, # number, ∅ empty.",
         "data": {
           "journal": "Messages (view only)"
         }
       },
       "verify": {
         "title": "Verify SMS sending",
-        "description": "Recipient: {recipient}. Test SMS: VZ FRITZ SMS: test autorizzato. SIM charges may apply. {previous} Confirmation authorizes a single new test after checking prior attempts.",
+        "description": "Recipient: {recipient}. Test SMS: VZ FRITZ SMS: test autorizzato. SIM charges may apply. Previous outcome: {previous}. — no prior attempt; × not started; ⚠ at least one retained attempt has an uncertain outcome: check the journal before authorizing a new send; ✓ accepted by the router: check delivery. Confirmation authorizes a single new test after checking prior attempts.",
         "data": {
           "confirm": "I checked prior attempts and authorize one SMS"
         }
@@ -115,35 +181,35 @@
       },
       "received": {
         "title": "Received",
-        "description": "Read only. Close without saving. Messages are untrusted data.",
+        "description": "Read only. Close without saving. Messages are untrusted data. Legend: ↓ received, ↑ sent, ? unverified direction; ← sender, → recipient, # number, ∅ empty.",
         "data": {
           "journal": "Messages"
         }
       },
       "sent": {
         "title": "Sent",
-        "description": "Read only. Close without saving. Messages are untrusted data.",
+        "description": "Read only. Close without saving. Messages are untrusted data. Legend: ↓ received, ↑ sent, ? unverified direction; ← sender, → recipient, # number, ∅ empty.",
         "data": {
           "journal": "Messages"
         }
       },
       "other": {
         "title": "Unverified direction",
-        "description": "Read only. Close without saving. Messages are untrusted data.",
+        "description": "Read only. Close without saving. Messages are untrusted data. Legend: ↓ received, ↑ sent, ? unverified direction; ← sender, → recipient, # number, ∅ empty.",
         "data": {
           "journal": "Messages"
         }
       },
       "delete_select": {
         "title": "Delete selected messages",
-        "description": "Experimental. Select up to 10 messages; a separate confirmation follows. Nothing is deleted here.",
+        "description": "Experimental. Select up to 10 messages; a separate confirmation follows. Nothing is deleted here. Legend: ↓ received, ↑ sent, ? unverified direction; ← sender, → recipient, # number, ∅ empty.",
         "data": {
           "selection": "Messages to delete"
         }
       },
       "delete_confirm": {
         "title": "Confirm permanent deletion",
-        "description": "You will delete {count} SMS from the router. They cannot be recovered. {previous} Check the journal and preview. Editing the preview blocks confirmation.",
+        "description": "You will delete {count} SMS from the router. They cannot be recovered. Previous outcome: {previous}. — no prior attempt; ✓ deletion verified; ⚠ uncertain outcome; ◐ partial deletion; ↻ journal changed; × operation interrupted. Verified: {confirmed}; uncertain: {uncertain}; not attempted: {remaining}. Check the journal and preview. Editing the preview blocks confirmation. Legend: ↓ received, ↑ sent, ? unverified direction; ← sender, → recipient, # number, ∅ empty.",
         "data": {
           "review": "Selected messages · preview",
           "confirm": "I checked the journal and confirm permanent deletion of the selected messages only"
@@ -155,11 +221,14 @@
         "data": {
           "recipient": "Recipient",
           "message": "Message"
+        },
+        "data_description": {
+          "message": "Maximum 70 UTF-16 units, without emoji or unsupported characters."
         }
       },
       "reply_select": {
         "title": "Reply to a message",
-        "description": "Only senders with verifiable international numbers; no automatically guessed prefix. Select a message.",
+        "description": "Only senders with verifiable international numbers; no automatically guessed prefix. Select a message. Legend: ↓ received, ↑ sent, ? unverified direction; ← sender, → recipient, # number, ∅ empty.",
         "data": {
           "reply": "Received SMS"
         }
@@ -169,11 +238,14 @@
         "description": "Recipient: {recipient}. Sending requires separate confirmation.",
         "data": {
           "message": "Reply"
+        },
+        "data_description": {
+          "message": "Maximum 70 UTF-16 units, without emoji or unsupported characters."
         }
       },
       "manual_confirm": {
         "title": "Confirm SMS send",
-        "description": "Recipient: {recipient}. {previous} One send, possible SIM charges. Editing the preview blocks confirmation.",
+        "description": "Recipient: {recipient}. Previous outcome: {previous}. — no prior attempt; × not started; ⚠ at least one retained attempt has an uncertain outcome: check the journal before authorizing a new send; ✓ accepted by the router: check delivery. One send, possible SIM charges. Editing the preview blocks confirmation.",
         "data": {
           "review": "Message to send · preview",
           "confirm": "I reviewed the previous outcome and authorize one SMS to this number"
@@ -186,7 +258,7 @@
       "test_incomplete": "Outcome not confirmed. Do not repeat from this screen. Check the journal and reopen verification only if necessary.",
       "invalid_selection": "Select 1 to 10 valid messages.",
       "delete_confirmation_required": "Explicitly confirm permanent deletion.",
-      "manual_invalid": "Invalid international number or text (max 70 characters).",
+      "manual_invalid": "Invalid international number or text (max 70 UTF-16 units).",
       "manual_confirmation_required": "Explicitly confirm a single send.",
       "preview_changed": "Preview changed. Restore the original text or start again.",
       "test_not_started": "Test not started: no SMS was sent. Check permissions, connection and journal, then close and reopen verification.",
@@ -237,7 +309,7 @@
       "delete_status_partial": "Partial deletion. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}.",
       "delete_status_changed": "Journal changed. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}.",
       "delete_status_unavailable": "Operation stopped. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}.",
-      "delete_status_store_error": "Outcome ledger unavailable. Deletion blocked; check the LAB.",
+      "delete_status_store_error": "Outcome ledger unavailable. Deletion blocked; check local ledger availability and integrity.",
       "delete_result_partial": "Partial deletion. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}."
     }
   },
@@ -255,6 +327,12 @@
         "30": "30 min (recommended)",
         "60": "60 min"
       }
+    }
+  },
+  "services": {
+    "delivery_status": {
+      "name": "Last FRITZ!Box SMS outcome",
+      "description": "Returns only the last attempt outcome, without recipient or text. Never automatically retry an uncertain outcome."
     }
   }
 }

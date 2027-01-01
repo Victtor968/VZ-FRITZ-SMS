@@ -21,3 +21,12 @@ comune (Prudente 5/ora e 20/24h; Domotica 12/ora e 30/24h).
 Una notifica non disponibile può essere saltata dal dispatcher Core.
 Prevedere un canale indipendente con controllo dello stato, come illustrato
 in [Disponibilità Notify](NOTIFY-DISPONIBILITA-QUOTA.md).
+
+Per le etichette inglesi usa [alarm-demo.en.yaml](../examples/alarm-demo.en.yaml). Installa una sola variante. Se non hai già abilitato i package, crea la directory packages sotto la configurazione HA e aggiungi (dentro la sezione homeassistant già esistente, se presente):
+
+```yaml
+homeassistant:
+  packages: !include_dir_named packages
+```
+
+Copia il file scelto nella directory, verifica configurazione e riavvia Core.

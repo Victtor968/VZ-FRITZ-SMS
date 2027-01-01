@@ -67,6 +67,7 @@ export const catalogs = Object.freeze({
   "send_accepted": "Accettato dal router · consegna non verificata",
   "delete_confirmed": "Eliminazione confermata dal server",
   "operation_failed": "Operazione non riuscita",
+  "missing_translation": "Testo non disponibile",
   "negative_result": "Il server ha restituito un esito negativo.",
   "confirm_transport": "La conferma non ha restituito un esito verificabile. Non ripetere l’operazione.",
   "heading": "Messaggi SMS",
@@ -168,7 +169,16 @@ export const catalogs = Object.freeze({
   "hidden_selection": "{n} fuori dai risultati",
   "character_count": "{n} / {max} caratteri",
   "length_count": "{n} / {max}",
-  "legacy_full": "Registro SMS pieno o oltre la soglia prudenziale di 100: invio bloccato",
+  "preflight_journal_unavailable": "Invio non iniziato: il router non ha fornito il registro SMS.",
+  "preflight_journal_unreadable": "Invio non iniziato: il formato del registro SMS non è riconosciuto.",
+  "preflight_connection": "Invio non iniziato: router non raggiungibile o certificato non verificato.",
+  "preflight_quota": "Invio non iniziato: quota raggiunta. Attendi almeno un minuto e la scadenza delle finestre mobili di un’ora e 24 ore.",
+  "preflight_quota_store": "Invio non iniziato: il registro locale della quota non è disponibile o non è valido.",
+  "preflight_clock_hold": "Invio non iniziato: attesa prudenziale dopo variazione dell’orologio, riavvio o migrazione (fino a 24 ore).",
+  "preflight_previous_changed": "Invio non iniziato: l’esito precedente è cambiato. Riapri e ricontrollalo.",
+  "controls_replaced": "Caratteri di controllo sostituiti",
+  "preflight_auth": "Invio non iniziato: il router ha rifiutato l’accesso. Completa la riautenticazione.",
+  "preflight_journal_full": "Registro SMS pieno o oltre la soglia prudenziale di 100: invio bloccato",
   "not_started": "Invio non iniziato. Verifica autorizzazioni e quota.",
   "demo_label": "Esempio automazione SMS",
   "demo_title": "Sirena dimostrativa SMS",
@@ -247,6 +257,7 @@ export const catalogs = Object.freeze({
   "send_accepted": "Accepted by router · delivery unverified",
   "delete_confirmed": "Deletion confirmed by server",
   "operation_failed": "Operation failed",
+  "missing_translation": "Text unavailable",
   "negative_result": "The server returned a negative outcome.",
   "confirm_transport": "Confirmation returned no verifiable outcome. Do not repeat the operation.",
   "heading": "SMS messages",
@@ -348,7 +359,16 @@ export const catalogs = Object.freeze({
   "hidden_selection": "{n} outside the results",
   "character_count": "{n} / {max} characters",
   "length_count": "{n} / {max}",
-  "legacy_full": "SMS register full or above the precautionary threshold of 100: sending blocked",
+  "preflight_journal_unavailable": "Sending did not start: the router did not provide the SMS journal.",
+  "preflight_journal_unreadable": "Sending did not start: the SMS journal format was not recognized.",
+  "preflight_connection": "Sending did not start: router unreachable or certificate not verified.",
+  "preflight_quota": "Sending did not start: quota reached. Wait at least one minute and until the rolling one-hour and 24-hour windows allow sending.",
+  "preflight_quota_store": "Sending did not start: the local quota ledger is unavailable or invalid.",
+  "preflight_clock_hold": "Sending did not start: safety wait after a clock change, restart or migration (up to 24 hours).",
+  "preflight_previous_changed": "Sending did not start: the previous outcome changed. Reopen and check it again.",
+  "controls_replaced": "Control characters replaced",
+  "preflight_auth": "Sending did not start: the router rejected access. Complete reauthentication.",
+  "preflight_journal_full": "SMS register full or above the precautionary threshold of 100: sending blocked",
   "not_started": "Sending not started. Check permissions and quota.",
   "demo_label": "SMS automation example",
   "demo_title": "SMS demo siren",
@@ -368,7 +388,7 @@ export function resolveLocale(hass) {
 }
 export function translate(locale,key,params={}) {
   const catalog = locale === 'it' ? catalogs.it : catalogs.en;
-  const template = Object.hasOwn(catalog,key) ? catalog[key] : catalogs.en.negative_result;
+  const template = Object.hasOwn(catalog,key) ? catalog[key] : catalog['missing_translation'];
   return template.replace(/\{(\w+)\}/g,(_,name)=>String(params[name]));
 }
 export const formatNumber = (locale,n) => new Intl.NumberFormat(locale).format(n);

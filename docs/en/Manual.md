@@ -1,0 +1,64 @@
+# User manual
+
+[Italiano](../Manuale.md) · [Installation](INSTALL.md) · [FAQ](FAQ.md)
+
+The documented physical configuration is FRITZ!Box 6850 LTE, FRITZ!OS 8.25, Raspberry Pi 4 and HA Core 2026.12.4. Check SMS support and SIM tariff in the router. Use only a trusted local network.
+
+## 1. Dedicated router account
+
+1. Find the router LAN IP in the router network overview or your connected device's gateway details. Open the trusted router locally.
+2. In System → FRITZ!Box Users → Add user, create a dedicated user with a unique strong password.
+3. Enable FRITZ!Box settings permission. On the tested firmware this also enables telephony and Smart Home; it is broader than SMS-only. Disable remote access, NAS and VPN. Apply and complete any required physical confirmation.
+
+[Redacted historical router instructions and screenshots](../Manuale.md#1-crea-un-utente-fritzbox-dedicato).
+
+## 2. Public HTTPS certificate
+
+Under Internet → Permit Access → FRITZ!Box Services → Certificate, download the public certificate. Do not open Internet ports or enable remote access. The integration uses a pinned certificate. Paste the public PEM or its SHA-256 fingerprint. For DER: `openssl x509 -inform DER -in boxcert.cer -noout -fingerprint -sha256`. For PEM: `openssl x509 -in boxcert.pem -noout -fingerprint -sha256`. Never paste a private key or the SHA-1 fingerprint. Independently verify unexpected certificate changes.
+
+## 3. TOTP
+
+Open the dedicated user and configure confirmation via authenticator app. Complete physical confirmation if requested. Associate the app with the QR and obtain the Base32 secret from the same QR before closing it. The six-digit code confirms association; HA needs the Base32 secret. Use the router's manual key if displayed. Never upload QR codes to online decoders, chat or support. The optional [local macOS decoder](../strumenti/Decode-TOTP.swift) uses Vision. Compile locally with `swiftc Decode-TOTP.swift -o Decode-TOTP`, run `./Decode-TOTP --selftest` with synthetic data, start the tool, copy only the QR area with Ctrl+Cmd+Shift+4 and follow its prompts. Paste the secret into HA and overwrite the clipboard afterward. If the router issues a new QR, repeat both association and secret extraction.
+
+## 4. Set up HA
+
+Follow [installation](INSTALL.md). Add the integration, enter the local IP and public PEM or SHA-256 pin, then dedicated username, password and Base32 secret. Password and secret fields are masked. The setup checks access without sending an SMS; actual send TOTP verification requires an approved test. Start with reading only; sending, manual sending and selective deletion have separate controls. For Notify enter the approved international destination starting with +. Open the SMS sidebar and load the journal.
+
+## 5. Panel and verification
+
+- Load or refresh explicitly. Filter incoming, outgoing or unknown messages and search by number or text. An unknown direction is never guessed. The panel warns at 90 and sending is blocked at 100; use the native router for oversized journals.
+- To send, enable sending in Devices & services → integration → Configure → Settings, then Verify SMS sending. Review destination and prior outcome, consent to exactly one test and check actual handset receipt. The fixed test body is Italian. In the native fallback forms, the translated legend explains neutral direction and outcome symbols; ✓ means router acceptance, not delivery, and ⚠ means uncertain outcome. Enable manual sending separately if needed. Compose with international number and up to 70 UTF-16 units without emoji or unsupported symbols. Reply only to a verifiable international sender. Review the exact preview and explicitly consent; Notify retains its fixed recipient.
+- Enable selective deletion independently. Open one message or select up to ten, review the irreversible preview, check consent and confirm. Check confirmed/uncertain/not-attempted counts and refresh. Never retry automatically. An HA backup does not restore router messages.
+- In development, the panel uses HA user language (Italian, English or English fallback); content remains original. A language change cancels a still-pending consent.
+
+## 6. Notify and automation
+
+After verification identify the actual Notify entity in HA. Use native `notify.send_message` with the entity target and a message without a title:
+
+```yaml
+action: notify.send_message
+target:
+  entity_id: notify.example_sms
+data:
+  message: "Synthetic alert"
+```
+
+Replace the example entity with the verified one. No alternative recipient is passed. Automation traces may retain outgoing text; avoid secrets. Optional [synthetic alarm package](../../examples/alarm-demo.en.yaml) is disabled initially. Install only one language version of the demo package. If packages are configured, copy it into the packages directory; otherwise add the following under your existing Home Assistant configuration, then check configuration and restart.
+
+```yaml
+homeassistant:
+  packages: !include_dir_named packages
+```
+ Set the verified entity and test with consent only. Use another notification channel for critical events.
+
+Use admin action `vz_fritz_sms.delivery_status` to inspect the last attempt and quota hold without message or destination. Development quota profiles Cautious (1/min, 5/hour, 20/24h) and Home automation (1/min, 12/hour, 30/24h) count all reservations in rolling windows. An accepted router result does not certify handset delivery. An uncertain outcome requires checking the router and phone before any further deliberate action.
+
+## 7. Optional polling (development)
+
+Keep Off until authorized hardware checks are completed. Enable reading and choose 15, 30 or 60 minutes (30 recommended). The first cycle and reload establish a baseline. The empty event `vz_fritz_sms_incoming_observed` may occur once per cycle; event timing may be recorded. Busy I/O takes priority, failures trigger backoff and authentication or BlockTime stops observation. No event is guaranteed during downtime. Download integration diagnostics to inspect stable codes; do not share raw configuration. Firmware incoming/new unread direction, read effects, login load and invalid credentials with BlockTime still require hardware verification. [Detailed contract in English](../POLLING-SMS-Q02.md#english).
+
+## 8. Reconfiguration and recovery
+
+For changed password/TOTP use Reauthenticate when requested or Reconfigure. Verify router identity before changing address or certificate. The flow rejects changing both IP and pin simultaneously: retain the verified value while changing the other. If impossible, disable all mutation, preserve backups and ledgers, remove the entry and configure again read-only. Reauthentication revokes verified sending, manual sending and deletion. Reverify sending with a new approved test (possible SIM charge), then enable desired capabilities separately.
+
+Use the [installation maintenance instructions](INSTALL.md#upgrade-rollback-and-removal) for backup, cache refresh, rollback and removal. See [security](SECURITY.md) and [FAQ](FAQ.md).

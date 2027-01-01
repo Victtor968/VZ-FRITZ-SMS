@@ -50,7 +50,10 @@ def _track_block_time(hass, client):
     def remember(seconds):
         state = _state(hass)
         state["poll_block_until"] = max(state.get("poll_block_until", 0), time.monotonic() + seconds)
+    def clear():
+        _state(hass)["poll_block_until"] = 0
     client.on_block_time = remember
+    client.on_block_clear = clear
 
 
 _AUTH_FIELDS=(CONF_HOST,CONF_FINGERPRINT,CONF_USERNAME,CONF_PASSWORD,CONF_TOKEN)
@@ -115,7 +118,7 @@ class Runtime:
                 try:
                     entity.async_write_ha_state()
                 except Exception:
-                    _LOGGER.warning('Aggiornamento stato SMS non riuscito; nessun dato sensibile registrato')
+                    _LOGGER.warning('SMS state update failed; no sensitive data recorded')
 
     async def clock_hold_seconds(self) -> int:
         """Read the durable hold and mirror it in Notify; never contacts the router.
@@ -159,7 +162,7 @@ class Runtime:
             await self.clock_hold_seconds()
         except RouterError as err:
             if previous!="store_error":
-                _LOGGER.warning('Notify SMS non disponibile: %s',err)
+                _LOGGER.warning('SMS Notify unavailable')
 
     def guard(self, kind: str) -> None:
         if not self.is_current():
@@ -199,7 +202,7 @@ class Runtime:
 
     def activate(self) -> None:
         if self._auth_invalidated or not self.matches_generation():
-            raise ConfigEntryNotReady('Configurazione SMS cambiata durante il caricamento')
+            raise ConfigEntryNotReady('Configurazione SMS cambiata durante il caricamento', translation_domain=DOMAIN, translation_key='configuration_changed')
         self.active=True
         cfg=settings(self.entry)
         interval=cfg.get(CONF_POLL_INTERVAL,"off")
@@ -310,7 +313,7 @@ async def _manual_admin(hass: HomeAssistant, call: ServiceCall) -> None:
 def _one(hass: HomeAssistant) -> ConfigEntry:
     entries=list(_state(hass)['entries'].values())
     if len(entries)!=1:
-        raise HomeAssistantError('Configurazione SMS non disponibile')
+        raise HomeAssistantError('Configurazione SMS non disponibile', translation_domain=DOMAIN, translation_key='configuration_unavailable')
     return entries[0]
 
 
@@ -322,7 +325,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         # notification. A quota error must not hide read/delete functionality.
         await state['budget'].initialize_clock()
     except RouterError as err:
-        _LOGGER.warning('Quota invio SMS in attesa o non disponibile: %s',err)
+        _LOGGER.warning('SMS send quota on hold or unavailable')
 
     async def status(call: ServiceCall) -> dict:
         await _manual_admin(hass,call)
@@ -334,7 +337,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             result=await budget.status()
             return {**result,'clock_hold_seconds':await budget.clock_hold_seconds()}
         except RouterError as err:
-            raise HomeAssistantError(str(err)) from None
+            raise HomeAssistantError(str(err), translation_domain=DOMAIN, translation_key="quota_status_unavailable") from None
 
     async_register_admin_service(hass,DOMAIN,SERVICE_STATUS,status,schema=vol.Schema({}),supports_response=SupportsResponse.ONLY)
     # Optional native frontend, isolated from the existing OptionsFlow and Notify.
@@ -343,7 +346,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             from .panel_host import async_register
             await async_register(hass)
         except Exception:
-            _LOGGER.warning('Plancia SMS non disponibile; usare la configurazione nativa')
+            _LOGGER.warning('SMS panel unavailable; use native configuration')
     return True
 
 
@@ -352,11 +355,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async with state["setup_lock"]:
         # One physical-router configuration per HA installation: prevents alias-IP quota bypass.
         if any(k != entry.entry_id for k in state['entries']):
-            raise ConfigEntryNotReady('È supportata una sola configurazione SMS')
+            raise ConfigEntryNotReady('È supportata una sola configurazione SMS', translation_domain=DOMAIN, translation_key='single_configuration')
         if entry.entry_id in state['cleanup_pending']:
             # Never reactivate an entry over a potentially half-loaded platform.
             if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
-                raise ConfigEntryNotReady('Disattivazione SMS incompleta: verificare Home Assistant')
+                raise ConfigEntryNotReady('Disattivazione SMS incompleta: verificare Home Assistant', translation_domain=DOMAIN, translation_key='unload_incomplete')
             state['cleanup_pending'].discard(entry.entry_id)
             state['entries'].pop(entry.entry_id, None)
         # Capture the configuration generation before the first network await.
@@ -397,13 +400,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await client.check(on_auth_error=revoke_setup_auth, before_login=check_block_time)
         except RouterAuthError:
             if not attached() or not same_router_auth(data_copy,entry.data):
-                raise ConfigEntryNotReady('Credenziali SMS cambiate durante la verifica') from None
+                raise ConfigEntryNotReady('Credenziali SMS cambiate durante la verifica', translation_domain=DOMAIN, translation_key='credentials_changed') from None
             revoke_setup_auth()
-            raise ConfigEntryAuthFailed('Accesso FRITZ!Box non verificato') from None
+            raise ConfigEntryAuthFailed('Accesso FRITZ!Box non verificato', translation_domain=DOMAIN, translation_key='notify_auth') from None
         except RouterError:
-            raise ConfigEntryNotReady('FRITZ!Box non raggiungibile o certificato non valido') from None
+            raise ConfigEntryNotReady('FRITZ!Box non raggiungibile o certificato non valido', translation_domain=DOMAIN, translation_key='router_unavailable') from None
         if not current():
-            raise ConfigEntryNotReady('Configurazione SMS cambiata durante la verifica')
+            raise ConfigEntryNotReady('Configurazione SMS cambiata durante la verifica', translation_domain=DOMAIN, translation_key='configuration_changed')
         entry.runtime_data=Runtime(entry,client,state['budget'],hass)
         state['entries'][entry.entry_id]=entry
         try:
@@ -411,7 +414,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             # Known before activation, so Notify never flashes available.
             await entry.runtime_data.refresh_quota()
             if not attached():
-                raise ConfigEntryNotReady('Configurazione SMS rimossa durante il caricamento')
+                raise ConfigEntryNotReady('Configurazione SMS rimossa durante il caricamento', translation_domain=DOMAIN, translation_key='configuration_removed')
             entry.runtime_data.activate()
             remove_listener = entry.add_update_listener(_reload)
             try:

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="270" viewBox="0 0 900 270" role="img" aria-labelledby="title description">
+  <title id="title">VZ FRITZ SMS – synthetic illustration</title>
+  <desc id="description">Home Assistant connects over pinned HTTPS to a FRITZ!Box mobile router. An example message contains only synthetic data: LAB, Example message.</desc>
+  <rect width="900" height="270" rx="18" fill="#15242c"/>
+  <rect x="36" y="46" width="280" height="178" rx="12" fill="#263b46" stroke="#78b8cf" stroke-width="2"/>
+  <text x="60" y="87" fill="#fff" font-size="21" font-family="sans-serif" font-weight="bold">Home Assistant</text>
+  <rect x="60" y="112" width="232" height="78" rx="8" fill="#15242c"/>
+  <text x="78" y="141" fill="#78b8cf" font-size="14" font-family="sans-serif">LAB · SMS</text>
+  <text x="78" y="170" fill="#fff" font-size="17" font-family="sans-serif">Synthetic example</text>
+  <path d="M336 135 H564" stroke="#78b8cf" stroke-width="3" stroke-linecap="round"/>
+  <path d="M350 124 L336 135 L350 146 M550 124 L564 135 L550 146" stroke="#78b8cf" stroke-width="3" fill="none" stroke-linejoin="round"/>
+  <text x="450" y="117" fill="#fff" font-size="16" text-anchor="middle" font-family="sans-serif">HTTPS · LAN</text>
+  <rect x="584" y="46" width="280" height="178" rx="12" fill="#263b46" stroke="#78b8cf" stroke-width="2"/>
+  <text x="610" y="87" fill="#fff" font-size="21" font-family="sans-serif" font-weight="bold">FRITZ!Box</text>
+  <rect x="641" y="121" width="164" height="58" rx="10" fill="#15242c" stroke="#fff" stroke-width="2"/>
+  <circle cx="664" cy="150" r="5" fill="#78b8cf"/>
+  <circle cx="682" cy="150" r="5" fill="#78b8cf"/>
+  <text x="724" y="156" fill="#fff" font-size="16" font-family="sans-serif">SIM</text>
+</svg>

@@ -109,9 +109,30 @@ async def exercise(hass, session, entry, router, state):
     # Every new key resolves through Core's own translation loader.
     for language in ("en", "it"):
         loaded = await async_get_translations(hass, language, "options", ["vz_fritz_sms"])
+        assert "⚠" in loaded["component.vz_fritz_sms.options.step.verify.description"]
+        assert ("esito incerto" if language == "it" else "uncertain outcome") in loaded["component.vz_fritz_sms.options.step.verify.description"]
+        assert "✓" in loaded["component.vz_fritz_sms.options.step.manual_confirm.description"]
+        assert "◐" in loaded["component.vz_fritz_sms.options.step.delete_confirm.description"]
         for suffix in ("error.test_not_started_journal_full", "error.test_not_started_clock_hold",
                        "abort.journal_capacity_exceeded", "abort.manual_not_started_quota"):
             assert loaded["component.vz_fritz_sms.options." + suffix], (language, suffix)
+
+    # Custom integration native catalogs and unsupported-language English fallback.
+    for category, suffix in (
+        ("services", "delivery_status.name"),
+        ("services", "delivery_status.description"),
+        ("exceptions", "notify_title.message"),
+        ("exceptions", "notify_uncertain_auth.message"),
+        ("config", "abort.reauth_successful"),
+        ("selector", "poll_interval.options.off"),
+    ):
+        key = f"component.vz_fritz_sms.{category}.{suffix}"
+        texts = {}
+        for language in ("en", "it", "de"):
+            loaded = await async_get_translations(hass, language, category, ["vz_fritz_sms"])
+            texts[language] = loaded[key]
+        assert texts["en"] and texts["it"] and texts["it"] != texts["en"], key
+        assert texts["de"] == texts["en"], key
 
     router.rows = [row(i) for i in range(1, 101)]
     await rejected("test_not_started_journal_full")
@@ -212,7 +233,7 @@ async def exercise(hass, session, entry, router, state):
     router.rows = [row(1)]
     elapse()
     form = await step("verify")
-    assert "uncertain outcome" in form["description_placeholders"]["previous"], form
+    assert form["description_placeholders"]["previous"] == "⚠", form
     result = await submit(form)
     assert result["type"] == "create_entry", result
     await hass.async_block_till_done()

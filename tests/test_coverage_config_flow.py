@@ -211,13 +211,13 @@ class FlowCases(unittest.IsolatedAsyncioTestCase):
         )
         result = await self.flow.async_step_other()
         text = result["data_schema"]({})["journal"]
-        self.assertIn("Direction unverified · T-unknown", text)
+        self.assertIn("? · T-unknown", text)
         self.assertIn("visible", text)
         self.assertNotIn("hidden", text)
         result = await self.flow.async_step_other({"journal": "edited"})
         self.assertEqual(result["reason"], "journal_closed")
         self.client.read_journal.assert_awaited_once()
-        self.assertEqual(cf.format_journal([], "it"), "Nessun messaggio nel registro.")
+        self.assertEqual(cf.format_journal([]), "∅")
         self.no_writes()
 
     async def test_filtered_auth_failure_revokes_permissions(self):
@@ -254,11 +254,11 @@ class FlowCases(unittest.IsolatedAsyncioTestCase):
             result = await self.flow.async_step_delete_select({"selection": invalid})
             self.assertEqual(result["errors"], {"selection": "invalid_selection"})
         result = await self.flow.async_step_delete_select({"selection": [token]})
-        self.assertEqual(result["description_placeholders"]["previous"],
-                         "Partial deletion. Previous attempt: 1 verified, 1 uncertain, 0 not attempted.")
+        self.assertEqual(result["description_placeholders"],
+                         {"count":"1", "previous":"◐", "confirmed":"1", "uncertain":"1", "remaining":"0"})
         self.no_writes()
         self.client.delete_selected.side_effect = cf.RouterError("unavailable")
-        consent = dict(review=cf.format_journal(messages, "en"), confirm=True)
+        consent = dict(review=cf.format_journal(messages), confirm=True)
         result = await self.flow.async_step_delete_confirm(consent)
         self.assertEqual(result["reason"], "delete_unavailable")
         self.assertEqual(self.flow._delete_messages, [])

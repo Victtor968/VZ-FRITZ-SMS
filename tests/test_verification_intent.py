@@ -43,7 +43,7 @@ class VerifyFlow(unittest.IsolatedAsyncioTestCase):
         entry=SimpleNamespace(runtime_data=runtime,data={'enable_send':True,'target':'+39000000000'},options={'verified_send':False},modified_at=1)
         flow=VZFritzSMSOptions();flow.hass=SimpleNamespace(config=SimpleNamespace(language='it'))
         with patch.object(VZFritzSMSOptions,'config_entry',new_callable=PropertyMock,return_value=entry),patch.object(flow,'async_show_form',side_effect=lambda **kw:kw),patch.object(flow,'async_abort',side_effect=lambda **kw:kw):
-            initial=await flow.async_step_verify();self.assertIn('incerto',initial['description_placeholders']['previous']);self.assertEqual(initial['description_placeholders']['recipient'],'+39000000000')
+            initial=await flow.async_step_verify();self.assertEqual('⚠',initial['description_placeholders']['previous']);self.assertEqual(initial['description_placeholders']['recipient'],'+39000000000')
             result=await flow.async_step_verify({'confirm':True});self.assertEqual(result['errors']['base'],'test_incomplete')
             repeated=await flow.async_step_verify({'confirm':True});self.assertEqual(repeated['reason'],'test_reopen')
         runtime.send_sms.assert_awaited_once_with('VZ FRITZ SMS: test autorizzato',test=True,expected_previous=(8,'uncertain'))
