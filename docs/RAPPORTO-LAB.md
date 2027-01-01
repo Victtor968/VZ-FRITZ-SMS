@@ -80,3 +80,7 @@ A richiesta del proprietario, Dot ha aggiunto una CI pubblica che ripete gli ste
 ## Secondo Council · CI-01 e determinismo timezone
 
 Due referti indipendenti iniziali e due riesami finali, analisi sperimentale, test negativi, verifica visuale Core 2026.12.4 e CI con Linux e macOS. Tutti e tre i job della matrice finale sono verdi (309+7 Core e 100/100 JavaScript, 100% strutturale). [Resoconto completo con cause, prove, decisioni e rapporti](COUNCIL-CI01.md). Il tag stabile v0.5.0 è invariato; il candidato non è un nuovo rilascio fisico.
+
+## 0.5.1 RC1 · aggiornamento dall'archivio GitHub pubblico
+
+A richiesta del proprietario, è stato creato un candidato con numero versione 0.5.1; CI, download anonimo e gate LAB integrali superati, backup nativo e rollback verificati, installati soltanto CSS e manifest sul Raspberry e riavviato Core. Lettura reale riuscita, 84 SMS invariati, impostazioni originali ripristinate e nessuna mutazione. [Rapporto RC1 con prove e limiti](COLLAUDO-0.5.1-RC1-RASPBERRY.md). Release stabile 0.5.0 invariata; verifica iPhone fisico pendente.

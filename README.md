@@ -4,7 +4,7 @@
 
 Stato delle verifiche automatiche su GitHub: [CI e risultati](docs/CI.md). Il badge riguarda le verifiche di main e non sostituisce il collaudo fisico.
 
-**Sviluppo su main:** [Riesame Council CI-01](docs/COUNCIL-CI01.md), correzione candidata e nuova matrice CI superata. La versione stabile distribuibile resta 0.5.0; per installare usare il pacchetto della release, non il sorgente di main.
+**Sviluppo su main:** [Riesame Council CI-01](docs/COUNCIL-CI01.md), correzione e [candidato 0.5.1 RC1](https://github.com/Victtor968/VZ-FRITZ-SMS/releases/tag/v0.5.1-rc.1) collaudato dal LAB e installato sul Raspberry. [Rapporto aggiornamento](docs/COLLAUDO-0.5.1-RC1-RASPBERRY.md). La versione stabile distribuibile resta 0.5.0; il candidato attende la verifica fisica su iPhone.
 
 Gestisci gli SMS del tuo FRITZ!Box con connessione mobile direttamente da Home Assistant: consulta, cerca, invia e cancella messaggi selezionati. Usa Notify per avvisi da automazioni e script senza un servizio SMS cloud separato.
 
