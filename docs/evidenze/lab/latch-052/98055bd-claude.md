@@ -2,7 +2,7 @@
 
 ## Verdetto
 
-| Punto | Chiuso | 
+| Punto | Chiuso |
 |---|---|
 | **N1** | **Sì** |
 | **N2** | **Sì** |

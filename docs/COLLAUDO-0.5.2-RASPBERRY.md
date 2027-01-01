@@ -1,6 +1,6 @@
 # Collaudo controllato 0.5.2 · Raspberry Pi 4
 
-**Stato: in corso, 1 gennaio 2027, ore 12:57 CET.** Proprietario Vittorio Zacca, coordinatore Dot. Core 2026.12.4, FRITZ!Box 6850 LTE FRITZ!OS 8.25. Il candidato non è una release stabile. Nessun nuovo agente o costo IA extra per queste verifiche fisiche.
+**Stato: in corso, 1 gennaio 2027, ore 13:10 CET.** Proprietario Vittorio Zacca, coordinatore Dot. Core 2026.12.4, FRITZ!Box 6850 LTE FRITZ!OS 8.25. Il candidato non è una release stabile. Nessun nuovo agente o costo IA extra per queste verifiche fisiche.
 
 ## Provenienza e gate
 
@@ -17,7 +17,8 @@ Sorgente verificato `98055bd03329e72a36e3c94fdb417f9bd5887a5d`, archivio pubblic
 | Registro e filtri | Chrome sul Raspberry: 85 messaggi, 85 ricevuti, 0 inviati; più recente ricevuto 1 gennaio ore 11:43. Lettura, tutti/ricevuti/inviati, ritorno a tutti. Nessun SMS inviato/cancellato. Comandi mutativi disabilitati | PASS |
 | Impostazioni native | Polling OFF; 15/30/60 min disponibili, prudente 1/min, 5/h, 20/24h predefinito, domotica 1/min, 12/h, 30/24h disponibile; nessuna modifica dei profili | PASS |
 | Migrazione quota | Schema SQLite 3, quick_check ok per entrambi i registri. Durata hold registrato 86400 s, scadenza stimata 2 gennaio 2027 alle 12:55:06 CET (da riconfermare in runtime, non aggirare) | PASS migrazione; invio da collaudare dopo hold |
-| Spook | Baseline pre-aggiornamento 111/111; scansione post-riavvio in corso, al momento nessun rilievo attivo. Esito finale da registrare | IN CORSO |
+| Spook | Baseline e scansione post-riavvio: 111/111, 100%, 101 controlli attivi su 101, niente da sistemare. UI nativa: nessuna riparazione pendente, solo 2 aggiornamenti preesistenti (non installati) | PASS |
+| Log Core | Finestra degli ultimi 1000 log, 3 righe VZ SMS (0 errori/critici, 2 avvisi standard custom integration, 1 avviso coerente con quota/migrazione), 17 righe relative a Spook, 0 errori/critici. Contatori aggregati e classificazione, non log pubblicati | PASS per il perimetro osservato |
 | iPhone fisico | Richiesta al proprietario prova visiva registro e filtri | IN ATTESA |
 | Polling hardware | OFF. La lettura corrente non dimostra l'effetto sul flag letto/non letto o la consegna di un evento su un nuovo SMS; verifica separata necessaria | IN ATTESA |
 

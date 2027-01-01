@@ -26,10 +26,24 @@ Un'integrazione Home Assistant che utilizzi il registro SMS dei router FRITZ!Box
 | Codex | Sviluppo, HA Integration Developer/criteri HA Code Auditor; implementazione frontend R3/R6, finding riprodotti su revoca, lifecycle e concorrenza, review backend incrociata C01. Non attribuiti test Docker non eseguiti direttamente per limiti sandbox. | **92/100** (37+27+19+9) |
 | Claude Code | HA Code Auditor; implementazione backend R1/R2/R4/R5, 28 scenari nuovi, controllo di privacy, ledger e coercizione input, riesame incrociato frontend e gate reale 718ff00; distinto il proprio backend dalla verifica indipendente. | **93/100** (36+29+19+9) |
 | ChatGPT Browser | Design/frontend, criteri Impeccable trasmessi e verifica effettiva UI con Chrome, riscontri oggettivi, referto finale sulla capienza e sull'accessibilità. Non attribuito l'uso diretto della skill cloud se non disponibile né una prova fisica iPhone effettuata dal proprietario. | **91/100** (35+28+19+9) |
-| Dot | Responsabile e coordinatore: strategia, incarichi, integrazione, decisioni su evidenze, HA Code Auditor, QA/LAB, collaudo Raspberry, backup, Spook, documentazione e release. | **Valutato esclusivamente dal proprietario**, nessuna autovalutazione finale. |
+| Dot | Responsabile e coordinatore: strategia, incarichi, integrazione, decisioni su evidenze, HA Code Auditor, QA/LAB, collaudo Raspberry, backup, Spook, documentazione e release. | **93,05/100**, giudizio del proprietario del 1 gennaio 2027, fondato sulle evidenze allora disponibili (vedi calcolo sotto). |
 | Vittorio Zacca | Ideatore, proprietario del progetto, direttive, autorizzazioni, verifica ricezione sul telefono e collaudo autonomo plancia fisica. | Non classificato come agente. |
 
 Pesi dei contributi: qualità 40, evidenza 30, collaborazione 20, completamento 10. Punteggio motivato, non compenso o certificazione, non media automatica delle schede storiche. Nessun agente aggiuntivo accreditato in mancanza di contributo verificato. I risultati e la documentazione appartengono al progetto, non ai fornitori IA. La grafica è un'illustrazione della squadra, non un'approvazione ufficiale di quei marchi.
+
+### Valutazione del coordinatore da parte del proprietario (1 gennaio 2027)
+
+Vittorio Zacca ha definito e applicato una griglia separata per il coordinatore Dot. La media aritmetica della squadra valutata da Dot (Codex 92, Claude Code 93, ChatGPT Browser 91) è 92/100. Dot non entra in questa media e non attribuisce a se stesso alcun punteggio. Il contributo del proprietario non è un agente.
+
+| Criterio | Peso | Voto | Contributo al risultato |
+|---|---:|---:|---:|
+| Capacità organizzativa (media squadra) | 50% | 92/100 | 46,00 |
+| Risultato verifica HA Code Auditor (ultimo punteggio numerico documentato, 0.5.0) | 20% | 85,25/100 | 17,05 |
+| Collaborazione (recepire e discutere le direttive, non accettarle passivamente) | 20% | 100/100 | 20,00 |
+| Valutazione discrezionale del proprietario | 10% | 100/100 | 10,00 |
+| **Totale** | **100%** | | **93,05/100** (9,305/10; 9,31/10 arrotondato) |
+
+Il quarto criterio riconosce che alcuni risultati dipendono da fattori al di fuori della responsabilità diretta del coordinatore. Il giudizio è esclusivamente del proprietario, distinto dalla valutazione tecnica del prodotto e non da confondere con un audit del codice della 0.5.2, ancora in collaudo.
 
 Referti individuali del riesame finale: [Codex](evidenze/council/718ff00-codex.md), [Claude Code](evidenze/council/718ff00-claude.md), [ChatGPT Browser](evidenze/council/718ff00-browser.md). I referti sono riferiti alla revisione indicata, non pretendono di essere esecuzioni del commit successivo; il coordinatore ha integrato i residui finding e ripetuto i gate sulla revisione finale.
 
