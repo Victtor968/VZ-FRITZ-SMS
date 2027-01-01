@@ -244,13 +244,17 @@ class VerificationOutcome(Harness):
 
     async def test_clock_hold(self):
         # Import a genuine legacy active hold before the ledger has been observed.
-        from custom_components.vz_fritz_sms.budget import _CREATE,_CLOCK_CREATE,_MARKER
+        from custom_components.vz_fritz_sms.budget import _CREATE,_CLOCK_CREATE,_MARKER,_QUOTA_CREATE,_TIME_CREATE
         with closing(sqlite3.connect(self.b.path)) as db,db:
             db.execute(_CREATE);db.execute(_CLOCK_CREATE)
             db.execute("INSERT INTO attempts(at,state) VALUES (?,'router_accepted')",(self.wall,))
             db.execute('INSERT INTO clock_guard VALUES (1,?,?,?,?,?)',(OTHER_BOOT,self.wall,self.wall,self.wall+86400,1))
             db.execute("UPDATE sqlite_sequence SET seq=2 WHERE name='attempts'")
-            db.execute('PRAGMA user_version=3')
+            db.execute('DROP TABLE clock_guard')
+            db.execute(_QUOTA_CREATE);db.execute(_TIME_CREATE)
+            db.execute('INSERT INTO quota_time VALUES(1,0)')
+            db.execute('INSERT INTO quota_clock VALUES(1,?,?,?,?,?,?)',(OTHER_BOOT,self.wall,0,86400,0,0))
+            db.execute('PRAGMA user_version=4')
         self.b.marker.write_bytes(_MARKER)
         flow=self.options_flow()
         await flow.async_step_verify()

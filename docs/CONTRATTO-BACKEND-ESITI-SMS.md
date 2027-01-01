@@ -58,4 +58,4 @@ Notify nativo non richiede alcuna conferma e non dipende da `review_outcome`. La
 
 - `review_outcome` conserva il rischio delle righe riservate o incerte anche oltre la scadenza della quota. Alla prenotazione successiva si eliminano soltanto gli esiti risolti fuori quota. Il limite di integrità di 1000 righe resta: un registro saturo di esiti irrisolti richiede verifica e assistenza, senza azzeramento automatico.
 - Un valore diverso da `uncertain` non certifica che in passato non ci siano stati esiti incerti, né la consegna. `router_accepted` significa solo accettato dal router.
-- La migrazione allo schema v4 mantiene ID, timestamp ed esiti. `clock_hold_seconds` misura solo l’attesa effettiva; `quota_transition_seconds` indica la durata residua della transizione legacy senza bloccare l’invio. Il WebSocket restituisce `clockHoldSeconds` e `quotaTransitionSeconds`.
+- La migrazione allo schema v5 mantiene ID, timestamp ed esiti. `clock_hold_seconds` misura solo l’attesa effettiva; `quota_transition_seconds` indica la durata residua della transizione legacy senza bloccare l’invio. Il WebSocket restituisce `clockHoldSeconds` e `quotaTransitionSeconds`.

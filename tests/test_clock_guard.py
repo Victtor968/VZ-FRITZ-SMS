@@ -29,6 +29,151 @@ class ClockGuard(unittest.TestCase):
    db.execute(f'PRAGMA user_version={version}')
   if version:self.budget().marker.write_bytes(_MARKER)
 
+ def v4_hold(self,*,proven=False,hold=86400,logical=0):
+  from custom_components.vz_fritz_sms.budget import _QUOTA_CREATE,_TIME_CREATE
+  self.legacy(3,[(9000,'not_started')],hold=hold,cutoff=1,incomplete=True)
+  with closing(sqlite3.connect(self.path)) as db,db:
+   db.execute('DROP TABLE clock_guard')
+   db.execute(_QUOTA_CREATE);db.execute(_TIME_CREATE)
+   db.execute('INSERT INTO quota_time VALUES(1,?)',(None if proven else 0,))
+   db.execute('INSERT INTO quota_clock VALUES(1,?,?,?,?,?,?)',(self.boot,self.mono,logical,hold,0,int(proven)))
+   db.execute('PRAGMA user_version=4')
+
+ def test_debt_windows_and_capacity(self):
+  from custom_components.vz_fritz_sms.router import SendPreflightError
+  for profile,hourly,daily in (('prudente',5,20),('domotica',12,30)):
+   for n in (0,1,5,7,20,30,31,10**12):
+    for retained in sorted({0,min(n,3),min(n,7)}):
+     for age in (0,59,60,3599,3600,86399,86400):
+      with self.subTest(profile=profile,n=n,retained=retained,age=age):
+       self.path=self.path.parent/f'debt-{profile}-{n}-{retained}-{age}.db'
+       self.wall=100000.;self.mono=100000.;self.boot=B1
+       self.legacy(3,[(9000+i,'uncertain' if i==0 else 'not_started') for i in range(retained)],hold=86400-age,cutoff=retained)
+       with closing(sqlite3.connect(self.path)) as db,db:
+        db.execute("DELETE FROM sqlite_sequence WHERE name='attempts'")
+        db.execute("INSERT INTO sqlite_sequence VALUES('attempts',?)",(n,))
+        if retained:
+         db.execute('UPDATE attempts SET id=id+?',(n+1,))
+         db.execute('UPDATE attempts SET id=id-?',(retained+1,))
+         db.execute('UPDATE clock_guard SET cutoff=?',(n,))
+       before=self.rows()
+       self.boot=B2;self.mono=1.;self.wall+=999999
+       b=self.budget();b.profile=profile;b._initialize_clock()
+       self.assertEqual(self.rows(),before)
+       self.assertEqual(b._clock_hold_seconds(),0)
+       with closing(sqlite3.connect(self.path)) as db:
+        expected_debt=(n-retained,-age if n>retained else 0) if age<86400 else (0,0)
+        self.assertEqual(db.execute('SELECT count,logical FROM quota_debt').fetchone(),expected_debt)
+       for window,limit in ((60,1),(3600,hourly),(86400,daily)):
+        if n>=limit and age<window:
+         with self.assertRaises(SendPreflightError) as err:b._reserve()
+         self.assertEqual(err.exception.wait_seconds,window-age)
+         self.advance(window-age);age=window
+       self.assertEqual(b._reserve(),n+1)
+       if retained:self.assertEqual(b._status()['review_outcome'],'uncertain')
+
+ def test_debt_only_checkpoint_and_reboot(self):
+  from custom_components.vz_fritz_sms.router import SendPreflightError
+  self.legacy(3,[],hold=86400)
+  with closing(sqlite3.connect(self.path)) as db,db:
+   db.execute("INSERT INTO sqlite_sequence VALUES('attempts',30)")
+  b=self.budget();b.profile='domotica';b._initialize_clock()
+  self.advance(3600);b._initialize_clock()
+  self.boot=B2;self.mono=0.;self.wall+=1000000
+  b=self.budget();b.profile='domotica';b._initialize_clock()
+  with self.assertRaises(SendPreflightError) as err:b._reserve()
+  self.assertEqual(err.exception.wait_seconds,82800)
+  self.advance(82799)
+  with self.assertRaises(SendPreflightError) as err:b._reserve()
+  self.assertEqual(err.exception.wait_seconds,1)
+  self.advance(1);self.assertEqual(b._reserve(),31)
+
+ def test_debt_fractional_exact_lower_bound(self):
+  from custom_components.vz_fritz_sms.router import SendPreflightError
+  self.mono=1000.25
+  self.legacy(3,[],hold=82800.25)
+  with closing(sqlite3.connect(self.path)) as db,db:
+   db.execute("INSERT INTO sqlite_sequence VALUES('attempts',5)")
+  self.boot=B2;self.mono=0.25;self.wall+=999999
+  b=self.budget();b._initialize_clock()
+  with self.assertRaises(SendPreflightError) as err:b._reserve()
+  self.assertEqual(err.exception.wait_seconds,1)
+  self.advance(0.125);b._initialize_clock()
+  self.boot=B3;self.mono=0.5;b._initialize_clock()
+  with self.assertRaises(SendPreflightError) as err:b._reserve()
+  self.assertEqual(err.exception.wait_seconds,1)
+  self.advance(0.125);self.assertEqual(b._reserve(),6)
+
+ def test_debt_schema_conflicts_fail_closed(self):
+  # Real incompatible SQLite schemas must be rejected before reservation or migration.
+  for case,sql,error in (
+      ('v4_with_old_guard','CREATE TABLE clock_guard(id INTEGER PRIMARY KEY)','Versione quota'),
+      ('v3_wrong_guard','ALTER TABLE clock_guard RENAME COLUMN wall TO invalid','Registro orologio'),
+      ('v5_wrong_debt','ALTER TABLE quota_debt RENAME COLUMN logical TO invalid','Registro debito')):
+   with self.subTest(case=case):
+    self.path=self.path.parent/f'{case}.db'
+    if case=='v3_wrong_guard':self.legacy(3,[(9000,'not_started')],hold=86400,cutoff=1,incomplete=True)
+    else:
+     self.v4_hold(proven=True,hold=82800)
+     if case=='v5_wrong_debt':self.budget()._initialize_clock()
+    with closing(sqlite3.connect(self.path)) as db,db:db.execute(sql)
+    before=self.path.read_bytes(); marker=self.budget().marker.read_bytes()
+    with self.assertRaisesRegex(RouterError,error):self.budget()._reserve()
+    self.assertEqual(self.path.read_bytes(),before)
+    self.assertEqual(self.budget().marker.read_bytes(),marker)
+
+ def test_debt_v4_checkpoint_roundoff_is_not_a_blanket_hold(self):
+  from custom_components.vz_fritz_sms.router import SendPreflightError
+  # Two v4 checkpoints of 1 + .4 ULP could independently round the
+  # decreasing hold, yielding a sum one ULP above its original duration.
+  self.v4_hold(proven=True,logical=2+0.8*2**-36,hold=86398.0)
+  b=self.budget();before=self.rows();b._initialize_clock()
+  self.assertEqual(self.rows(),before);self.assertEqual(b._clock_hold_seconds(),0)
+  with closing(sqlite3.connect(self.path)) as db:
+   self.assertEqual(db.execute('SELECT count,logical FROM quota_debt').fetchone(),(1,0))
+  with self.assertRaises(SendPreflightError) as err:b._reserve()
+  self.assertEqual(err.exception.wait_seconds,58)
+  self.advance(58);self.assertEqual(b._reserve(),3)
+  # A larger discrepancy is not legacy floating-point roundoff evidence.
+  self.path=self.path.parent/'beyond-roundoff.db'
+  self.v4_hold(proven=True,logical=2.001,hold=86398.0)
+  b=self.budget();before=self.rows();b._initialize_clock()
+  self.assertEqual(b._clock_hold_seconds(),86398);self.assertEqual(self.rows(),before)
+  with closing(sqlite3.connect(self.path)) as db:
+   self.assertEqual(db.execute('SELECT count,logical FROM quota_debt').fetchone(),(0,0))
+
+ def test_debt_v4_zero_and_unproven_hold(self):
+  for hold in (0,86400):
+   self.path=self.path.parent/f'v4-zero-{hold}.db'
+   self.v4_hold(hold=hold)
+   before=self.rows();b=self.budget();b._initialize_clock()
+   self.assertEqual(self.rows(),before)
+   self.assertEqual(b._clock_hold_seconds(),hold)
+   with closing(sqlite3.connect(self.path)) as db:
+    self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],5)
+    self.assertEqual(db.execute('SELECT count,logical FROM quota_debt').fetchone(),(0,0))
+
+ def test_debt_v4_migration_and_tamper(self):
+  self.v4_hold(proven=True,hold=82800)
+  before=self.rows();b=self.budget();b._initialize_clock()
+  self.assertEqual(self.rows(),before);self.assertEqual(b._clock_hold_seconds(),0)
+  with closing(sqlite3.connect(self.path)) as db:
+   self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],5)
+   self.assertEqual(db.execute('SELECT count,logical FROM quota_debt').fetchone(),(1,-3600))
+  self.assertEqual(b._reserve(),3)
+  for sql,error in (('UPDATE quota_debt SET count=0,logical=0','Integrità'),
+                    ('UPDATE quota_debt SET count=99','debito'),
+                    ('UPDATE quota_debt SET logical=1','debito'),
+                    ('DELETE FROM quota_debt','debito'),
+                    ('PRAGMA user_version=4','Versione')):
+   with self.subTest(sql=sql):
+    self.path=self.path.parent/(self.path.name+'.case')
+    self.v4_hold(proven=True,hold=82800);b=self.budget();b._initialize_clock()
+    with closing(sqlite3.connect(self.path)) as db,db:db.execute(sql)
+    before=self.path.read_bytes()
+    with self.assertRaisesRegex(RouterError,error):self.budget()._reserve()
+    self.assertEqual(self.path.read_bytes(),before)
+
  def test_availability_legacy_complete_and_transition(self):
   for version in (0,1,2,3):
    for count in (0,1,4,5,20):
@@ -156,7 +301,7 @@ class ClockGuard(unittest.TestCase):
   self.assertEqual(before,self.rows());self.advance(1);self.assertEqual(self.settled(),2)
 
  def test_inherited_hold_preserves_remaining_time_across_wall_and_boot(self):
-  self.legacy(3,[(9000,'not_started')],hold=86400,cutoff=1,incomplete=True)
+  self.v4_hold()
   self.advance(3500);self.wall+=3600;self.budget()._initialize_clock()
   self.assertEqual(self.budget()._clock_hold_seconds(),82900)
   self.boot=B2;self.mono=10;self.wall+=90000;self.budget()._initialize_clock()
@@ -180,8 +325,8 @@ class ClockGuard(unittest.TestCase):
       with self.assertRaisesRegex(RouterError,'Dati orologio'):b._initialize_clock()
       self.assertEqual(self.path.read_bytes(),before)
      else:
-      b._initialize_clock();self.assertEqual(b._clock_hold_seconds(),duration)
-      with self.assertRaisesRegex(RouterError,'attesa prudenziale'):b._reserve()
+      b._initialize_clock();self.assertEqual(b._clock_hold_seconds(),duration if version==2 else 0)
+      with self.assertRaisesRegex(RouterError,'attesa prudenziale' if version==2 else 'almeno un minuto'):b._reserve()
       self.advance(duration);self.assertEqual(b._reserve(),3 if version==3 else 2)
 
  def test_availability_complete_v3_hold_recovers_real_capacity(self):
@@ -308,7 +453,7 @@ class ClockGuard(unittest.TestCase):
  def test_v2_marker_repair_never_downgrades_or_resets(self):
   self.settled();b=self.budget();b.marker.unlink();self.advance(60)
   self.assertEqual(self.settled(),2);self.assertTrue(b.marker.exists())
-  with closing(sqlite3.connect(self.path)) as db:self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],4)
+  with closing(sqlite3.connect(self.path)) as db:self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],5)
   self.assertEqual(len(self.rows()),2)
   self.assertEqual(set(self.budget()._status()),{'attempt_id','attempt_unix','last_outcome','review_outcome'})
  def test_startup_boot_change_preserves_available_capacity(self):
@@ -372,7 +517,7 @@ class ClockGuard(unittest.TestCase):
   import asyncio
   self.assertEqual(asyncio.run(self.budget().clock_hold_seconds()),0)
   self.assertEqual(list(self.path.parent.iterdir()),[])
-  self.legacy(3,[(9000,'not_started')],hold=86400,cutoff=1,incomplete=True)
+  self.v4_hold()
   self.budget()._initialize_clock();prior=self.rows();self.advance(120);self.budget()._initialize_clock();self.boot=B2
   original=self.path.read_bytes();self.assertEqual(self.budget()._clock_hold_seconds(),86280)
   self.assertEqual(original,self.path.read_bytes());self.budget()._initialize_clock()

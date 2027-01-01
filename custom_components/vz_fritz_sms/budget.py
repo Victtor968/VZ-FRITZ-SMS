@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from fractions import Fraction
 import threading
 from functools import wraps
 import math
@@ -37,11 +38,18 @@ _CLOCK_CREATE = "CREATE TABLE clock_guard (id INTEGER PRIMARY KEY CHECK(id=1), b
 _BOOT_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _CLOCK_HOLD = 86400
 _QUOTA_CREATE = "CREATE TABLE quota_clock (id INTEGER PRIMARY KEY, boot TEXT NOT NULL, mono REAL NOT NULL, logical REAL NOT NULL, hold REAL NOT NULL, transition REAL NOT NULL, excluded_through INTEGER NOT NULL)"
+_DEBT_CREATE = "CREATE TABLE quota_debt (id INTEGER PRIMARY KEY, count INTEGER NOT NULL, logical REAL NOT NULL)"
 _TIME_CREATE = "CREATE TABLE quota_time (id INTEGER PRIMARY KEY, logical REAL)"
 QUOTA_PROFILES = {"prudente": (5, 20), "domotica": (12, 30)}
 _CREATE = "CREATE TABLE attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, state TEXT NOT NULL CHECK(state IN ('reserved','not_started','uncertain','router_accepted')))"
 # One statement, one snapshot: the latest row and whether any retained row is still unresolved.
 _LATEST = "SELECT id,at,state,EXISTS(SELECT 1 FROM attempts WHERE state IN ('reserved','uncertain')) FROM attempts ORDER BY id DESC LIMIT 1"
+
+
+def _round_up(value):
+    """Round a logical timestamp toward younger age, never older."""
+    rounded=float(value)
+    return math.nextafter(rounded,math.inf) if rounded<value else rounded
 
 
 def _outcomes(row) -> tuple[str, str]:
@@ -106,9 +114,11 @@ class AttemptBudget:
 
     def _snapshot(self, conn, version):
         rows=conn.execute('SELECT id,at,state FROM attempts ORDER BY id').fetchall()
-        guard=self._read_quota_clock(conn) if version==4 else self._read_clock_guard(conn) if version>=2 else None
-        if version==4:
+        guard=self._read_quota_clock(conn) if version>=4 else self._read_clock_guard(conn) if version>=2 else None
+        if version>=4:
             guard=(guard,conn.execute('SELECT id,logical FROM quota_time ORDER BY id').fetchall())
+        if version==5:
+            guard=(guard,self._read_debt(conn))
         sequence=conn.execute("SELECT seq FROM sqlite_sequence WHERE name='attempts'").fetchall()
         return (sequence,hashlib.sha256(repr((version,rows,guard,sequence)).encode()).digest())
 
@@ -193,13 +203,13 @@ class AttemptBudget:
         version=conn.execute('PRAGMA user_version').fetchone()[0]
         if conn.execute('PRAGMA journal_mode').fetchone()[0]!='delete':
             raise RouterError('Journal quota SMS non valido')
-        if version not in ((0,1,2,3,4) if legacy else (1,2,3,4)):
+        if version not in ((0,1,2,3,4,5) if legacy else (1,2,3,4,5)):
             raise RouterError('Versione quota SMS non valida')
         columns=[(r[1],r[2],r[3],r[5]) for r in conn.execute('PRAGMA table_info(attempts)')]
         if columns!=[('id','INTEGER',0,1),('at','REAL',1,0),('state','TEXT',1,0)]:
             raise RouterError('Schema quota SMS non valido')
         schema=conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='attempts'").fetchone()
-        if not schema or "CHECK(state IN ('reserved','not_started','uncertain','router_accepted'))" not in schema[0]:
+        if not schema or "AUTOINCREMENT" not in schema[0].upper() or "CHECK(state IN ('reserved','not_started','uncertain','router_accepted'))" not in schema[0]:
             raise RouterError('Vincoli quota SMS non validi')
         count=conn.execute('SELECT COUNT(*) FROM attempts').fetchone()[0]
         if count>1000:
@@ -213,8 +223,16 @@ class AttemptBudget:
             raise RouterError('Sequenza quota SMS non valida')
         if version<self._highest_version:
             raise RouterError('Versione quota SMS non valida')
-        if version==4:
+        if version<4 and conn.execute("SELECT 1 FROM sqlite_master WHERE name IN ('quota_clock','quota_time')").fetchone():
+            raise RouterError('Versione quota SMS non valida')
+        if version>=4 and conn.execute("SELECT 1 FROM sqlite_master WHERE name='clock_guard'").fetchone():
+            raise RouterError('Versione quota SMS non valida')
+        if version<5 and conn.execute("SELECT 1 FROM sqlite_master WHERE name='quota_debt'").fetchone():
+            raise RouterError('Versione quota SMS non valida')
+        if version>=4:
             self._read_quota_clock(conn)
+            if version==5:
+                self._read_debt(conn)
         elif version>=2:
             self._read_clock_guard(conn)
         self._highest_version=max(self._highest_version,version)
@@ -261,6 +279,45 @@ class AttemptBudget:
             raise RouterError('Dati orologio quota SMS non validi: sequenza incoerente')
         return boot,mono,logical,hold,transition,excluded
 
+    def _read_debt(self,conn):
+        columns=[(r[1],r[2],r[3],r[5]) for r in conn.execute('PRAGMA table_info(quota_debt)')]
+        if columns!=[('id','INTEGER',0,1),('count','INTEGER',1,0),('logical','REAL',1,0)]:
+            raise RouterError('Registro debito quota SMS non valido')
+        rows=conn.execute('SELECT id,count,logical FROM quota_debt LIMIT 2').fetchall()
+        missing=self._missing_attempts(conn)
+        if len(rows)!=1:
+            raise RouterError('Registro debito quota SMS non valido')
+        ident,count,stamp=rows[0]
+        if (ident!=1 or type(count) is not int or not 0<=count<=missing
+                or type(stamp) not in (int,float) or not math.isfinite(stamp)
+                or not -86400<=stamp<=0 or (not count and stamp!=0)):
+            raise RouterError('Dati debito quota SMS non validi')
+        return count,stamp
+
+    def _missing_attempts(self,conn):
+        return conn.execute("SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name='attempts'),0)-(SELECT COUNT(*) FROM attempts)").fetchone()[0]
+
+    def _create_debt(self,conn,count=0,stamp=0):
+        conn.execute(_DEBT_CREATE)
+        conn.execute('INSERT INTO quota_debt VALUES(1,?,?)',(count,stamp if count else 0))
+        conn.execute('PRAGMA user_version=5')
+
+    def _migrate_v4(self,conn):
+        _,_,logical,hold,transition,cutoff=self._read_quota_clock(conn)
+        # A v3 hold migrated by v4 excluded every retained attempt. An
+        # hourly-only transition or a hold without that evidence is preserved.
+        maximum=conn.execute('SELECT COALESCE(MAX(id),0) FROM attempts').fetchone()[0]
+        # Legacy v4 rounded logical and hold separately at each checkpoint.
+        # Allow a bounded 1 us drift in their sum; clamping the resulting stamp
+        # to zero never credits unproven age, even inside that tolerance.
+        if hold and not transition and cutoff==maximum and Fraction(logical)+Fraction(hold)<=86400+Fraction(1,1000000):
+            stamp=min(0,_round_up(Fraction(logical)+Fraction(hold)-86400))
+            conn.execute('UPDATE quota_time SET logical=?',(stamp,))
+            conn.execute('UPDATE quota_clock SET hold=0, excluded_through=0 WHERE id=1')
+            self._create_debt(conn,self._missing_attempts(conn),stamp)
+        else:
+            self._create_debt(conn)
+
     def _clock_sample(self):
         boot=self._trusted_boot()
         now=self._clock();mono=self._monotonic()
@@ -296,13 +353,12 @@ class AttemptBudget:
             if deadline and eligible:
                 raise RouterError('Dati orologio quota SMS non validi: tentativi durante attesa')
             if version==3 and hold:
-                # A continuous AUTOINCREMENT sequence proves every attempt is
-                # represented. Count all of them instead of inheriting a blanket
-                # pause. The prior hold anchor proves only a minimum age.
-                seq=conn.execute("SELECT COALESCE(MAX(seq),0) FROM sqlite_sequence WHERE name='attempts'").fetchone()[0]
-                if seq==len(rows) and [i for i,_ in rows]==list(range(1,seq+1)):
-                    recovered_age=duration-hold
-                    hold=0;cutoff=0
+                # All historical attempts share the minimum proven age.
+                # Missing IDs are a conservative upper bound, including gaps
+                # from AUTOINCREMENT, without inventing outcomes.
+                anchor=mono if previous==boot else mono0
+                recovered_age=max(0,-_round_up(Fraction(deadline)-Fraction(anchor)-duration))
+                hold=0;cutoff=0
             ordered=eligible==sorted(eligible)
             if (not ordered and (version==3 or reference is not None)) or (reference is not None and eligible and eligible[-1]>reference):
                 raise RouterError('Dati orologio quota SMS non validi: ordine storico')
@@ -323,20 +379,24 @@ class AttemptBudget:
         if version>=2:
             conn.execute('DROP TABLE clock_guard')
         conn.execute('INSERT INTO quota_clock VALUES(1,?,?,?,?,?,?)',(boot,mono,0,hold,transition,cutoff if version==3 else 0))
-        conn.execute('PRAGMA user_version=4')
+        self._create_debt(conn,self._missing_attempts(conn) if recovered_age is not None else 0,-recovered_age if recovered_age is not None else 0)
         return 0,hold,transition
 
     def _guard_clock(self,conn,version,boot,mono,*,fresh=False,write=True,force=False):
         if version<4:
             return self._migrate_clock(conn,version,boot,mono,fresh)
+        if version==4:
+            self._migrate_v4(conn)
         previous,mono0,logical,hold,transition,_excluded=self._read_quota_clock(conn)
         if previous==boot and mono<mono0:
             raise RouterError('Regressione orologio monotono quota SMS')
         delta=mono-mono0 if previous==boot else 0
-        active=hold or transition or conn.execute('SELECT 1 FROM quota_time WHERE logical>? LIMIT 1',(logical-86400,)).fetchone()
-        logical+=delta
-        if not math.isfinite(logical):
+        debt_count,debt_stamp=self._read_debt(conn)
+        active=hold or transition or (debt_count and Fraction(logical)-Fraction(debt_stamp)<86400) or conn.execute('SELECT 1 FROM quota_time WHERE logical>? LIMIT 1',(-_round_up(86400-Fraction(logical)),)).fetchone()
+        exact=Fraction(logical)+(Fraction(mono)-Fraction(mono0) if previous==boot else 0)
+        if not math.isfinite(logical+delta):
             raise RouterError('Orologio quota SMS non valido')
+        logical=-_round_up(-exact)
         hold=max(0,hold-delta);transition=max(0,transition-delta)
         if write and (force or active or previous!=boot):
             conn.execute('UPDATE quota_clock SET boot=?,mono=?,logical=?,hold=?,transition=? WHERE id=1',(boot,mono,logical,hold,transition))
@@ -416,7 +476,7 @@ class AttemptBudget:
                 version=self._validate(conn,legacy=not marker)
                 self._observe(conn,version)
                 boot,_,mono=self._clock_sample()
-                if version<4:
+                if version<5:
                     # Startup migration publishes the authoritative state.
                     return None
                 _,hold,transition=self._guard_clock(conn,version,boot,mono,write=False)
@@ -472,19 +532,23 @@ class AttemptBudget:
                         previous=(row[0] if row else None, _outcomes(row)[1])
                         if previous != expected:
                             raise SendPreflightError('Ultimo esito SMS cambiato: riaprire la verifica e controllare il registro', 'previous_changed')
-                    stamps=[r[0] for r in conn.execute('SELECT logical FROM quota_time WHERE logical>? ORDER BY logical DESC',(logical-86400,))]
+                    day_cutoff=-_round_up(86400-Fraction(logical))
+                    stamps=[r[0] for r in conn.execute('SELECT logical FROM quota_time WHERE logical>? ORDER BY logical DESC',(day_cutoff,))]
+                    count,stamp=self._read_debt(conn)
+                    stamps.extend([stamp]*min(count,30))
+                    stamps.sort(reverse=True)
                     hourly,daily=self._limits()
                     if transition:hourly=min(hourly,5)
                     for window,limit,message in ((60,1,'attendere almeno un minuto tra tentativi'),(3600,hourly,'limite orario raggiunto'),(86400,daily,'limite giornaliero raggiunto')):
-                        if len(stamps)>=limit and stamps[limit-1]>logical-window:
-                            wait=math.ceil(stamps[limit-1]+window-logical)
+                        if len(stamps)>=limit and Fraction(logical)-Fraction(stamps[limit-1])<window:
+                            wait=math.ceil(Fraction(stamps[limit-1])+window-Fraction(logical))
                             raise SendPreflightError(f'Quota SMS: {message}; attendere {wait} s', 'quota', wait_seconds=wait)
                 except SendPreflightError:
                     self._commit(conn)
                     raise
                 # Retain unresolved outcomes even after quota expiry, and preserve
                 # the latest outcome until the next successful reservation.
-                conn.execute("DELETE FROM attempts WHERE id IN (SELECT id FROM quota_time WHERE logical IS NULL OR logical<=?) AND state NOT IN ('reserved','uncertain')",(logical-86400,))
+                conn.execute("DELETE FROM attempts WHERE id IN (SELECT id FROM quota_time WHERE logical IS NULL OR logical<=?) AND state NOT IN ('reserved','uncertain')",(day_cutoff,))
                 conn.execute('DELETE FROM quota_time WHERE id NOT IN (SELECT id FROM attempts)')
                 if conn.execute('SELECT COUNT(*) FROM attempts').fetchone()[0]>=1000:
                     raise RouterError('Registro quota SMS non valido: esiti irrisolti')

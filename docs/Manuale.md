@@ -2,7 +2,7 @@
 
 [English](en/Manual.md) · [Installazione](INSTALL-GITHUB.md) · [FAQ](FAQ.md)
 
-Le schermate storiche riguardano v0.5.0. Polling, quota v4 e nuova localizzazione appartengono al candidato 0.5.2.
+Le schermate storiche riguardano v0.5.0. Polling, quota v5 e nuova localizzazione appartengono al candidato 0.5.2.
 
 La guida è per FRITZ!Box 6850 LTE con FRITZ!OS 8.25 e Home Assistant Core 2026.12.4, verificati fisicamente. Altre combinazioni possono richiedere passaggi diversi. Per prima cosa verifica sul router che la SIM e il firmware supportino SMS; controlla la tariffa. Non aprire porte Internet per l'integrazione. Da un browser collegato alla tua LAN accedi al router fidato.
 

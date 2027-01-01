@@ -32,7 +32,7 @@ class NotifyQuota(fixtures.RealCorePanelTests):
 
     def seed(self, boot=None, *, active_hold=None):
         """Historical v3 ledger with complete history or an inherited hold."""
-        from custom_components.vz_fritz_sms.budget import _CREATE,_CLOCK_CREATE,_MARKER
+        from custom_components.vz_fritz_sms.budget import _CREATE,_CLOCK_CREATE,_MARKER,_QUOTA_CREATE,_TIME_CREATE
         self.store.parent.mkdir(exist_ok=True)
         ledger=AttemptBudget(self.store)
         actual=ledger._boot_id()
@@ -44,6 +44,12 @@ class NotifyQuota(fixtures.RealCorePanelTests):
             db.execute('INSERT INTO clock_guard VALUES (1,?,?,?,?,?)',(boot or actual,wall,mono,mono+86400 if active_hold else 0,1 if active_hold else 0))
             if active_hold:db.execute("UPDATE sqlite_sequence SET seq=2 WHERE name='attempts'")
             db.execute('PRAGMA user_version=3')
+            if active_hold:
+                db.execute('DROP TABLE clock_guard')
+                db.execute(_QUOTA_CREATE);db.execute(_TIME_CREATE)
+                db.execute('INSERT INTO quota_time VALUES(1,0)')
+                db.execute('INSERT INTO quota_clock VALUES(1,?,?,?,?,?,?)',(boot or actual,mono,0,86400,0,0))
+                db.execute('PRAGMA user_version=4')
         ledger.marker.write_bytes(_MARKER)
 
     async def verified_with_inherited_hold(self):

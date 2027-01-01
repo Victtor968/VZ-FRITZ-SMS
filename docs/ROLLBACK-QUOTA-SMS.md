@@ -1,6 +1,6 @@
 # Quota SMS: aggiornamento, attesa e ripristino
 
-Lo schema SQLite v4 applica due profili chiusi, selezionabili dall’amministratore nelle impostazioni dell’integrazione.
+Lo schema SQLite v5 applica due profili chiusi, selezionabili dall’amministratore nelle impostazioni dell’integrazione.
 
 | Profilo | Intervallo minimo | Ora mobile | 24 ore mobili |
 |---|---:|---:|---:|
@@ -14,13 +14,13 @@ Tutti i tentativi prenotati contano, inclusi quelli non iniziati e gli esiti inc
 1. Disabilitare invio, invio manuale e cancellazione. Non eseguire operazioni pendenti. Disabilitare invio revoca la verifica: una successiva riattivazione richiede un test esplicito, potenzialmente a pagamento.
 2. Effettuare e verificare un backup coerente di Home Assistant, dell'integrazione e dei file del registro di quota, incluso l'indicatore di inizializzazione e l'eventuale journal SQLite. Non copiare file SQLite in scrittura.
 3. Un registro v0/v1/v2 ha uno storico giornaliero incompleto. Per 24 ore di tempo monotono verificato valgono 1/min e 5/ora e il tetto giornaliero scelto sui tentativi noti. Il profilo completo subentra automaticamente. L'effettivo totale tra prima e dopo l'aggiornamento può superare il tetto giornaliero selezionato. Se la potatura precedente rende incerta anche l'ora, occorre un'ora senza invii. Un nuovo registro verificato può inviare subito.
-4. Il riavvio Core/host e le correzioni dell'orario non impongono una nuova attesa generale. L'età provata dei tentativi è conservata con checkpoint ogni cinque minuti durante l'attività di quota e allo spegnimento ordinato. Il tempo a macchina spenta o non registrato prima di un arresto improvviso non conta. Se lo storico è completo e la sequenza continua, una precedente attesa v3 viene sostituita dalle normali finestre di quota calcolate sull’età minima dimostrabile delle prenotazioni. Con storico incompleto resta la protezione residua; una regressione monotona o un'identità di avvio non verificabile blocca l'invio senza countdown. I timestamp storici e gli esiti irrisolti sono conservati.
+4. Il riavvio Core/host e le correzioni dell'orario non impongono una nuova attesa generale. L'età provata dei tentativi è conservata con checkpoint ogni cinque minuti durante l'attività di quota e allo spegnimento ordinato. Il tempo a macchina spenta o non registrato prima di un arresto improvviso non conta. Una precedente attesa v3 viene sostituita dalle normali finestre di quota calcolate sull’età minima dimostrabile delle prenotazioni. Gli ID mancanti (sequenza meno righe conservate) sono contabilizzati separatamente come debito virtuale, con al massimo 30 elementi nel calcolo. Il debito scade con il tempo monotono verificato. La migrazione v4 applica lo stesso trattamento quando i metadati provano il cutoff; altrimenti conserva l’attesa residua; una regressione monotona o un'identità di avvio non verificabile blocca l'invio senza countdown. I timestamp storici e gli esiti irrisolti sono conservati.
 
 5. La lettura non richiede tale attesa. La plancia segnala l’attesa in minuti. Ricaricarla dopo la scadenza.
 
 ## Ripristino
 
-Il codice v1/v2/v3 rifiuta il registro v4. Non cancellare, ricreare o modificare la versione del database, né il marker di inizializzazione. Se entrambi spariscono durante l'esecuzione, l'istanza del registro globale si blocca in modo permanente fino al riavvio del processo. Un ripristino di configurazione non azzera il registro.
+Il codice v1/v2/v3/v4 rifiuta il registro v5. Non cancellare, ricreare o modificare la versione del database, né il marker di inizializzazione. Se entrambi spariscono durante l'esecuzione, l'istanza del registro globale si blocca in modo permanente fino al riavvio del processo. Un ripristino di configurazione non azzera il registro.
 
 Un backup storico non garantisce il rispetto della quota, perché può omettere tentativi recenti. Il ripristino di codice o dati richiede invio disabilitato, conservazione del registro attuale e verifica dell’ultimo possibile tentativo. Attendere almeno 24 ore intere senza invii prima di considerare una riabilitazione. Un esito incerto richiede il controllo del registro autorevole. Nessun reinvio automatico.
 
@@ -54,7 +54,7 @@ di almeno 24 ore in caso di ripristino con storico incerto.
 
 ## English
 
-SQLite schema v4 supports the Cautious (default) profile, with a minimum
+SQLite schema v5 supports the Cautious (default) profile, with a minimum
 60-second interval, five attempts per rolling hour and 20 per rolling 24-hour
 window, and the Home automation profile, with 60 seconds, 12 and 30 respectively.
 Every durable reservation counts, including operations that never start and
@@ -79,9 +79,9 @@ not certify delivery or prevent SIM charges.
 4. Core/host restart and wall-clock correction preserve proven reservation
    age and do not impose a new blanket hold. Checkpoints run every five
    minutes while quota history is active and at orderly shutdown. Unknown
-   downtime and uncheckpointed time earn no credit. Complete continuous v3 history uses the quota windows and proven minimum reservation age. Incomplete history or a prior v2 safety hold can retain the justified remaining wait. Unverifiable boot identity
-   or monotonic regression blocks sending without a countdown. Older v1/v2/v3
-   code rejects v4. A coherent backup restoration followed by a Core or host
+   downtime and uncheckpointed time earn no credit. An active v3 hold uses quota windows and the proven minimum reservation age for retained attempts and missing IDs (sequence minus retained rows). Missing IDs are stored separately as virtual debt, capped at 30 entries in quota calculations, and expire with verified elapsed time. The v4 migration uses this treatment when the metadata proves the cutoff; otherwise it preserves the remaining hold. A prior v2 safety hold also remains in force. Unverifiable boot identity
+   or monotonic regression blocks sending without a countdown. Older v1/v2/v3/v4
+   code rejects v5. A coherent backup restoration followed by a Core or host
    restart may be indistinguishable from normal persisted state.
 5. For code or data rollback, keep sending disabled and wait at least 24
    hours without sending if recent history is uncertain. Check the
@@ -89,7 +89,7 @@ not certify delivery or prevent SIM charges.
    after uncertain outcomes. Never resend automatically. Deleted router SMS
    cannot be recovered from a Home Assistant backup.
 
-Keep the historical LAB evidence above distinct from the current v4 behavior
+Keep the historical LAB evidence above distinct from the current v5 behavior
 and from physical router verification. Manual read access does not require the
 quota wait. The panel reports the known clock hold in minutes and the
 detected rate-limit minimum remaining wait in seconds when available. Refresh

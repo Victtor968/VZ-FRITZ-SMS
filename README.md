@@ -22,11 +22,25 @@ Progetto indipendente, non affiliato a FRITZ!, Home Assistant, OpenAI o Anthropi
 
 **Versione 0.5.0, installazione pubblica pulita collaudata**, verificata su FRITZ!Box 6850 LTE, FRITZ!OS 8.25, Raspberry Pi 4 con Home Assistant Core 2026.12.4. Un router per installazione. Altri firmware/modelli, guasti e uso prolungato non sono certificati. La funzione SMS dipende dalla SIM e dal firmware del router; se il firmware non dispone di SMS, l'integrazione non può crearla.
 
+### Modelli FRITZ!Box e stato delle verifiche
+
+| Modello | Evidenza disponibile | Collaudo hardware dell'integrazione |
+|---|---|---|
+| **6850 LTE** | FRITZ!OS 8.25, funzione SMS verificata | **Eseguito** (Raspberry Pi 4, HA Core 2026.12.4) |
+| 6890 LTE | [Funzione SMS documentata da FRITZ!](https://fritz.com/apps/knowledge-base/FRITZ-Box-6890-LTE/4142_SMS-mit-FRITZ-Box-empfangen-und-senden) | Non eseguito; compatibilità API da verificare |
+| 6850 5G | [Funzione SMS documentata da FRITZ!](https://fritz.com/apps/knowledge-base/fritz-box-6850-5g/4142_sms-mit-fritz-box-empfangen-und-senden) | Non eseguito; compatibilità API da verificare |
+| 6860 5G | [Funzione SMS documentata da FRITZ!](https://fritz.com/it-it/apps/knowledge-base/FRITZ-Box-6860-5G/4142_ricevere-e-inviare-sms-con-il-fritz-box) | Non eseguito; compatibilità API da verificare |
+| 6820 LTE v2 | **Possibile candidato**: [note firmware ufficiali](https://download.avm.de/fritzbox/fritzbox-6820-lte-v2/other/fritz.os/info_en.txt) documentano invio e registro SMS da 7.27; firmware disponibile 7.59 | Non eseguito; protocollo e firmware da verificare |
+| 6820 LTE v3 | **Possibile candidato**: [note firmware ufficiali](https://download.avm.de/fritzbox/fritzbox-6820-lte-v3/other/fritz.os/info_en.txt) documentano invio e registro SMS da 7.27; firmware disponibile 7.59 | Non eseguito; protocollo e firmware da verificare |
+| 6820 LTE v4 | **Possibile candidato da verificare**: [firmware ufficiale 7.59](https://download.avm.de/fritzbox/fritzbox-6820-lte-v4/other/fritz.os/); funzione SMS non confermata dalle note consultate | Non eseguito; nessuna compatibilità dichiarata |
+
+La presenza della funzione SMS nel router non garantisce da sola che gli stessi endpoint, autenticazione e operazioni siano compatibili. Solo il primo modello è collaudato su hardware reale.
+
 - Lettura locale, elenco ricevuti/inviati, ricerca e dettaglio; gestione anche da telefono.
 - Invio manuale con anteprima e consenso esplicito, risposta solo a numeri internazionali verificati; Notify verso destinatario fisso configurato.
 - Cancellazione selettiva (sperimentale) fino a 10 SMS per operazione, con anteprima irreversibile, rilettura e stato confermato/incerto/rimanente. Nessuna cancellazione automatica; l'interfaccia del router non fornisce una garanzia atomica contro altri client.
 - Osservazione automatica SMS facoltativa in sviluppo Q02, disattivata per impostazione iniziale, con lettura abilitata e intervalli 15/30/60 minuti. Il polling genera un evento per le automazioni, non aggiorna automaticamente il registro visibile: usa **Carica messaggi / Ricarica** per consultarlo. [Guida e limiti del polling](docs/POLLING-SMS-Q02.md). HTTPS con pinning del certificato, account dedicato, PBKDF2 v2 e TOTP. Nessun fallback HTTP o retry automatico degli invii.
-- Sviluppo Q01/Q02, quota persistente v4: Prudente (1/min, 5/ora, 20/24h) o Domotica (1/min, 12/ora, 30/24h), finestre mobili; età monotona persistita, disponibilità in base alla quota anche dopo riavvio e correzione oraria; transizione da registro solo orario di 24 ore con 5/ora e tetto giornaliero sui tentativi noti; in caso di storico completo e continuo, l’invio usa soltanto le quote effettive; se lo storico è incompleto, la protezione residua può essere necessaria. Limite conservativo di registro a 100; avviso da 90. Non è garanzia di gratuità; i costi dipendono dal piano SIM.
+- Sviluppo Q01/Q02, quota persistente v5: Prudente (1/min, 5/ora, 20/24h) o Domotica (1/min, 12/ora, 30/24h), finestre mobili; età monotona persistita, disponibilità in base alla quota anche dopo riavvio e correzione oraria; transizione da registro solo orario di 24 ore con 5/ora e tetto giornaliero sui tentativi noti; durante una precedente attesa v3, gli ID mancanti contribuiscono alle finestre di quota con l’età minima provata, consentendo l’invio quando c’è capacità residua. Limite conservativo di registro a 100; avviso da 90. Non è garanzia di gratuità; i costi dipendono dal piano SIM.
 
 ## Inizia qui
 

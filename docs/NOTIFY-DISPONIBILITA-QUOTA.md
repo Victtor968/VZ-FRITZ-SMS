@@ -8,7 +8,7 @@ L'entità Notify è **indisponibile** quando l'integrazione sa di non poter invi
 
 I limiti ordinari (un tentativo al minuto, 5/ora e 20/24h oppure 12/ora e 30/24h) **non** rendono Notify indisponibile: l'azione risponde con un errore esplicito.
 
-Con schema v4 un riavvio ordinario o una correzione del wall clock conserva la quota. Il tempo non verificato a macchina spenta non libera posti. Lo storico completo e continuo consente l'uso immediato della capacità residua; con storico incompleto resta la protezione giustificata dall’incertezza. Durante la migrazione da storico solo orario valgono 5/ora e il tetto giornaliero sui tentativi noti per 24 ore di tempo verificato. `quota_transition_seconds` è informativo e non rende Notify indisponibile.
+Con schema v5 un riavvio ordinario o una correzione del wall clock conserva la quota. Il tempo non verificato a macchina spenta non libera posti. Una precedente attesa v3 viene convertita in quota dei tentativi conservati e debito virtuale per gli ID mancanti, all’età minima provata. Le attese ereditate senza prova sufficiente restano in vigore. Durante la migrazione da storico solo orario valgono 5/ora e il tetto giornaliero sui tentativi noti per 24 ore di tempo verificato. `quota_transition_seconds` è informativo e non rende Notify indisponibile.
 
 ## Attenzione nelle automazioni
 
