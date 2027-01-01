@@ -811,11 +811,28 @@ export class VzSmsPanel extends HTMLElement {
     if (!this._requireSession() || !this._canDelete() || !this._selecting || this._messages.get(key)?.direction === 'unknown' || !this._messages.has(key)) return;
     if (checked && this._selected.size < MAX_DELETE) this._selected.add(key);
     else if (!checked) this._selected.delete(key);
-    this._render();
+    // Keep the native rows and their focused controls connected. Rebuilding the
+    // workspace here can collapse the HA scroll container on mobile Safari.
+    this._syncSelection();
     if (!this._requireSession()) return;
-    const target = this._selectionInputs.get(key);
-    if (target && !target.disabled) target.focus();
     this._announce(this._plural('selected_announce',this._selected.size,{max:this._number(MAX_DELETE)}));
+  }
+  _selectionSummary(messages) {
+    const hidden = [...this._selected].filter(k => !messages.some(m => m.key === k)).length;
+    return this._plural('selected',this._selected.size,{max:this._number(MAX_DELETE)}) +
+      (hidden ? ' · ' + this._t('hidden_selection',{n:this._number(hidden)}) : '');
+  }
+  _selectionDisabled(message, checked) {
+    return message.direction === 'unknown' || !this._canDelete() || (!checked && this._selected.size >= MAX_DELETE);
+  }
+  _syncSelection() {
+    const controls = this._workspace.querySelector('.selection');
+    controls.querySelector('p').textContent = this._selectionSummary(this._filtered());
+    controls.querySelector('button').disabled = !this._canDelete() || !this._selected.size;
+    for (const [key,checkbox] of this._selectionInputs) {
+      checkbox.checked = this._selected.has(key);
+      checkbox.disabled = this._selectionDisabled(this._messages.get(key),checkbox.checked);
+    }
   }
   async _prepareSend() {
     if (!this._requireSession() || !this._canSend() || !this._draftOK()) return;
@@ -1208,9 +1225,7 @@ export class VzSmsPanel extends HTMLElement {
     pane.append(head);
     this._selectionInputs = new Map();
     if (this._selecting) {
-      const hidden = [...this._selected].filter(k => !messages.some(m => m.key === k)).length;
-      const controls = append(el('div','selection'),el('p','small',this._plural('selected',this._selected.size,{max:this._number(MAX_DELETE)}) +
-        (hidden ? ' · ' + this._t('hidden_selection',{n:this._number(hidden)}) : '')));
+      const controls = append(el('div','selection'),el('p','small',this._selectionSummary(messages)));
       controls.append(button(this._t('prepare_delete'),() => this._prepareDelete([...this._selected]),
         {disabled:!this._canDelete() || !this._selected.size,focus:'delete-selected'}));
       pane.append(controls);
@@ -1228,9 +1243,9 @@ export class VzSmsPanel extends HTMLElement {
       const row = el('div','message-row' + (this._activeKey === m.key ? ' active' : ''));
       if (this._selecting) {
         const checkbox = el('input'); checkbox.type = 'checkbox'; checkbox.checked = this._selected.has(m.key);
-        checkbox.disabled = m.direction === 'unknown' || !this._canDelete() || (!checkbox.checked && this._selected.size >= MAX_DELETE);
+        checkbox.disabled = this._selectionDisabled(m,checkbox.checked);
         checkbox.setAttribute('aria-label',selectionLabel(m,index,this._t,this._locale));
-        checkbox.addEventListener('change',() => this._setSelected(m.key,checkbox.checked));
+        checkbox.addEventListener('change',() => {if (checkbox.isConnected) this._setSelected(m.key,checkbox.checked);});
         this._selectionInputs.set(m.key,checkbox);
         row.append(append(el('label','check-target'),checkbox));
       }

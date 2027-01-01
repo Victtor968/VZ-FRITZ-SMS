@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.3 — Candidato di collaudo
+
+- Aggiornamento di manutenzione; funzioni e impostazioni esistenti invariate.
+
 ## 0.5.2 — Rilascio nell’ambito collaudato
 
 - Quota persistente con profili Prudente e Domotica, finestre mobili e disponibilità in base alla quota effettiva; conservazione dell’età dimostrata delle prenotazioni dopo riavvii.

@@ -5,7 +5,7 @@ from .panel_api import register_ws
 from . import _state
 
 PANEL_PATH='vz-fritz-sms'
-STATIC='/vz_fritz_sms_panel_052_lab3'
+STATIC='/vz_fritz_sms_panel_053'
 
 async def async_register(hass):
     root=Path(__file__).parent/'frontend'

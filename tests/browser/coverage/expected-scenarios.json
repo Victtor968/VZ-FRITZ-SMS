@@ -16,6 +16,8 @@
   "pending opening response cannot revive removed or revoked host; reattachment is a new opening",
   "host actual adapter and demo synthetic toggle",
   "multiple delete preview contains hidden selection and mock success",
+  "long journal selection preserves row identity, focus and scroll position",
+  "detached selection control cannot toggle after filtering",
   "selection cap ten and deselection",
   "reply binds recipient and returns detail",
   "reply for alphanumeric sender unavailable",
