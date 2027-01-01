@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1 — Candidato di collaudo, non release stabile
+
+- Compatibilità responsive della barra di selezione e dei filtri con font di sistema differenti, senza ridurre testo o target.
+- Test di regressione con font largo e due fusi orari espliciti (DST UTC/Europe-Rome). CI Linux/macOS, 100/100 scenari JS; backend invariato.
+- Riscontri e referti indipendenti in [Council CI-01](docs/COUNCIL-CI01.md). Il tag stabile v0.5.0 rimane immutato fino al completamento del collaudo del nuovo pacchetto.
+
+
 ## 0.5.0 — Rilascio nell’ambito collaudato (1 gennaio 2027)
 
 - Pannello SMS responsivo, registro e direzioni, ricerca, anteprima, invio manuale e risposta vincolata al mittente verificato; gestione multipla con esito autorevole e invalidazione cache.
