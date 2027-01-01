@@ -32,6 +32,6 @@ for(const [w,h] of [[320,700],[390,844],[430,932],[768,1024],[1024,768],[1440,90
 await size(390,844);
 
 await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'}]});await delay(400);await shot('050-final-light-390');await size(1440,900);await shot('050-final-light-1440');
-await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'}]});await size(390,844);await clickText(['Nuovo SMS'],['BUTTON']);await wait(()=>contains('Rivedi e conferma'));await shot('050-final-compose-390');await size(390,450);await shot('050-final-compose-keyboard-390');console.log('FINAL STYLE RENDER PASS; NO MUTATION');
+await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'}]});await size(390,844);await clickText(['Nuovo SMS'],['BUTTON']);await wait(()=>contains('Rivedi SMS'));await shot('050-final-compose-390');await size(390,450);await shot('050-final-compose-keyboard-390');console.log('FINAL STYLE RENDER PASS; NO MUTATION');
 }catch(e){console.error(String(e));try{console.log(JSON.stringify(await visibleText()));await shot('failure')}catch{};process.exitCode=1;}
 finally{ws?.close();child?.kill('SIGTERM');await delay(200);await fs.rm(profile,{recursive:true,force:true});}
