@@ -75,8 +75,9 @@ class NotifyQuota(fixtures.RealCorePanelTests):
 
     async def hold_with_one_second_left(self):
         self.wall += 7200  # Wall clock jump, monotonic clock unchanged.
-        with self.assertRaisesRegex(HomeAssistantError, "Variazione orologio"):
+        with self.assertRaises(HomeAssistantError) as translated:
             await self.send()
+        self.assertEqual(translated.exception.translation_key, "notify_clock_hold")
         self.assert_held(86400)
         self.advance(86399)
         self.assertEqual((await self.status())["clock_hold_seconds"], 1)
@@ -226,10 +227,15 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         self.eid = self.entry.runtime_data.notify_entities[-1].entity_id
         self.assertEqual(states(), [("router_accepted",)])
         self.advance(59)
-        self.assertEqual((await panel())["status"], "not_started")
-        self.assertEqual((await manual())["reason"], "manual_not_started_quota")
-        with self.assertRaisesRegex(HomeAssistantError, "almeno un minuto"):
+        panel_result = await panel()
+        self.assertEqual((panel_result["status"], panel_result["reason"], panel_result["waitSeconds"]), ("not_started", "quota", 1))
+        manual_result = await manual()
+        self.assertEqual(manual_result["reason"], "manual_not_started_quota")
+        self.assertEqual(manual_result["description_placeholders"]["wait_seconds"], "1")
+        with self.assertRaises(HomeAssistantError) as translated:
             await self.send()
+        self.assertEqual(translated.exception.translation_key, "notify_quota")
+        self.assertEqual(translated.exception.translation_placeholders, {"wait_seconds": "1"})
         self.assertEqual(len(self.mock.sends), 1)
         self.assertEqual(states(), [("router_accepted",)])
         self.advance(1)
@@ -282,8 +288,9 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         snapshot=self.store.read_bytes(),marker.read_bytes()
         self.store.unlink()
         marker.unlink()
-        with self.assertRaisesRegex(HomeAssistantError,"Integrità"):
+        with self.assertRaises(HomeAssistantError) as translated:
             await self.status()
+        self.assertEqual(translated.exception.translation_key, "quota_status_unavailable")
         self.assert_blocked_without_timer()
         self.assertTrue(await self.hass.config_entries.async_reload(self.entry.entry_id))
         self.runtime=self.entry.runtime_data
@@ -293,20 +300,23 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         self.assertFalse(self.store.exists())
         self.store.write_bytes(snapshot[0])
         marker.write_bytes(snapshot[1])
-        with self.assertRaisesRegex(HomeAssistantError,"Integrità"):
+        with self.assertRaises(HomeAssistantError) as translated:
             await self.status()
+        self.assertEqual(translated.exception.translation_key, "quota_status_unavailable")
         self.assert_blocked_without_timer()
 
     async def test_store_error_on_send_then_admin_read_after_repair(self):
         await self.verified_with_clock()
         good = self.store.read_bytes()
         self.store.write_bytes(b"bad sqlite")
-        with self.assertRaisesRegex(HomeAssistantError, "non disponibile"):
+        with self.assertRaises(HomeAssistantError) as translated:
             await self.send()
+        self.assertEqual(translated.exception.translation_key, "notify_quota_store")
         self.assert_blocked_without_timer()
         await self.assert_native_call_is_skipped()
-        with self.assertRaisesRegex(HomeAssistantError, "non disponibile"):
+        with self.assertRaises(HomeAssistantError) as translated:
             await self.status()
+        self.assertEqual(translated.exception.translation_key, "quota_status_unavailable")
         self.assert_blocked_without_timer()
         self.assertEqual(self.store.read_bytes(), b"bad sqlite")
         self.store.write_bytes(good)
@@ -335,8 +345,9 @@ class NotifyQuota(fixtures.RealCorePanelTests):
 
     async def test_rate_limit_is_an_explicit_error_not_a_hold(self):
         await self.verified_with_clock()
-        with self.assertRaisesRegex(HomeAssistantError, "almeno un minuto"):
+        with self.assertRaises(HomeAssistantError) as translated:
             await self.send()
+        self.assertEqual(translated.exception.translation_key, "notify_quota")
         self.assert_available()
 
     async def test_manual_send_outcome_updates_notify(self):
@@ -353,11 +364,13 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         await self.verified_with_clock()
         self.wall += 7200  # Not observed yet: the entity is still available.
         self.assert_available()
-        with self.assertRaisesRegex(HomeAssistantError, "Variazione orologio"):
+        with self.assertRaises(HomeAssistantError) as translated:
             await self.send()
+        self.assertEqual(translated.exception.translation_key, "notify_clock_hold")
         self.runtime.quota_available = True  # Even a wrong mirror authorizes nothing.
-        with self.assertRaisesRegex(HomeAssistantError, "attesa prudenziale"):
+        with self.assertRaises(HomeAssistantError) as translated:
             await self.send()
+        self.assertEqual(translated.exception.translation_key, "notify_clock_hold")
         self.assertEqual(len(self.mock.sends), 1)
 
     # Concurrency, revocation, cleanup -----------------------------------------

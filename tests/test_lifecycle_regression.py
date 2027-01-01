@@ -41,10 +41,12 @@ class LifecycleRegressions(unittest.IsolatedAsyncioTestCase):
         with patch.object(integration, 'create_client', return_value=self.client):
             with self.assertRaises(RuntimeError):
                 await integration.async_setup_entry(self.hass, self.entry)
-            with self.assertRaises(ConfigEntryNotReady):
+            with self.assertRaises(ConfigEntryNotReady) as caught:
                 await integration.async_setup_entry(self.hass, self.make_entry('other'))
-            with self.assertRaises(ConfigEntryNotReady):
+            self.assertEqual(caught.exception.translation_key, "single_configuration")
+            with self.assertRaises(ConfigEntryNotReady) as caught:
                 await integration.async_setup_entry(self.hass, self.entry)
+            self.assertEqual(caught.exception.translation_key, "unload_incomplete")
         self.assertEqual(self.hass.config_entries.async_forward_entry_setups.await_count, 1)
         self.assertFalse(self.entry.runtime_data.active)
 

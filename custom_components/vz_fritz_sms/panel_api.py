@@ -202,7 +202,7 @@ class PanelController:
                 except RouterError:delete=False
             await self._authorize_load(owner, s)
             s.rows={secrets.token_urlsafe(24):row for row in rows};s.previous=previous;s.ready=True
-            return {'readEnabled':read,'manualEnabled':manual,'deleteEnabled':delete,'clockHoldSeconds':clock_hold,'quotaUnavailable':quota_unavailable,'journalWarning':journal_warning,'messages':[public_row(k,r) for k,r in s.rows.items()], 'expiresIn':max(0,int(s.expires-self.clock())), 'previousDelete':({k:previous[k] for k in ('confirmed','uncertain','remaining','status')} if previous else {'status':'unavailable','confirmed':None,'uncertain':None,'remaining':None})}
+            return {'readEnabled':read,'manualEnabled':manual,'deleteEnabled':delete,'clockHoldSeconds':clock_hold,'quotaUnavailable':quota_unavailable,'journalWarning':journal_warning,'messages':[public_row(k,r) for k,r in s.rows.items()], 'expiresIn':max(0,int(s.expires-self.clock())), 'previousDelete':({k:previous[k] for k in ('confirmed','uncertain','remaining','status')} if previous else {'status':'store_unavailable','confirmed':None,'uncertain':None,'remaining':None})}
         except BaseException:
             if self.sessions.get(key) is s:self._drop(key)
             raise
@@ -274,7 +274,10 @@ class PanelController:
             await s.runtime.send_manual(intent['target'],intent['message'],intent['previous'],intent['reply'],authorize=lambda:self._authorize_mutation(owner,s))
         except SendPreflightError as err:
             reason = err.reason if isinstance(err.reason, str) and err.reason in PREFLIGHT_REASONS else 'other'
-            return {'status':'not_started','reason':reason,'message':str(err)}
+            result = {'status':'not_started','reason':reason,'message':str(err)}
+            if reason == 'quota' and type(err.wait_seconds) is int and 0 < err.wait_seconds <= 86400:
+                result['waitSeconds'] = err.wait_seconds
+            return result
         except SendUncertain:return {'status':'uncertain','message':'Invio non confermato; verifica il registro, non ritentare automaticamente.'}
         except RouterAuthError:return {'status':'not_started','reason':'auth','message':'Invio non iniziato. Verifica autorizzazioni e quota.'}
         except RouterError:return {'status':'not_started','reason':'other','message':'Invio non iniziato. Verifica autorizzazioni e quota.'}

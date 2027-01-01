@@ -23,7 +23,7 @@ import voluptuous as vol
 from .budget import AttemptBudget, DeletionLedger
 from .const import (DOMAIN, CONF_FINGERPRINT, CONF_ENABLE_READ, CONF_ENABLE_SEND, CONF_ENABLE_DELETE, CONF_ENABLE_MANUAL_SEND,
                     CONF_VERIFIED_SEND, SERVICE_STATUS, CONF_QUOTA_PROFILE, CONF_POLL_INTERVAL, POLL_INTERVALS)
-from .router import RouterClient, RouterIOLock, RouterError, RouterAuthError, SendPreflightError, validate_host, validate_pin, validate_target, validate_credentials, _finish_locked
+from .router import RouterClient, RouterIOLock, RouterError, RouterAuthError, RouterLoginBlockedError, RouterLoginConfirmationRequired, SendPreflightError, validate_host, validate_pin, validate_target, validate_credentials, _finish_locked
 
 _LOGGER=logging.getLogger(__name__)
 PLATFORMS = [Platform.NOTIFY]
@@ -46,14 +46,26 @@ def create_client(hass: HomeAssistant, data: dict) -> RouterClient:
     return client
 
 
-def _track_block_time(hass, client):
+def _track_block_time(hass, client, *, automatic=False):
     def remember(seconds):
         state = _state(hass)
         state["poll_block_until"] = max(state.get("poll_block_until", 0), time.monotonic() + seconds)
     def clear():
         _state(hass)["poll_block_until"] = 0
+    def require_confirmation():
+        state = _state(hass)
+        state["login_confirmation_required"] = True
+        for entry in state["entries"].values():
+            entry.runtime_data._refresh_entities()
+
+    def before_login():
+        if automatic and _state(hass).get("login_confirmation_required"):
+            raise RouterLoginConfirmationRequired("Manual router access confirmation required")
+
     client.on_block_time = remember
     client.on_block_clear = clear
+    client.on_login_blocked = require_confirmation
+    client.before_login = before_login
 
 
 _AUTH_FIELDS=(CONF_HOST,CONF_FINGERPRINT,CONF_USERNAME,CONF_PASSWORD,CONF_TOKEN)
@@ -202,7 +214,7 @@ class Runtime:
 
     def activate(self) -> None:
         if self._auth_invalidated or not self.matches_generation():
-            raise ConfigEntryNotReady('Configurazione SMS cambiata durante il caricamento', translation_domain=DOMAIN, translation_key='configuration_changed')
+            raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key='configuration_changed')
         self.active=True
         cfg=settings(self.entry)
         interval=cfg.get(CONF_POLL_INTERVAL,"off")
@@ -313,7 +325,7 @@ async def _manual_admin(hass: HomeAssistant, call: ServiceCall) -> None:
 def _one(hass: HomeAssistant) -> ConfigEntry:
     entries=list(_state(hass)['entries'].values())
     if len(entries)!=1:
-        raise HomeAssistantError('Configurazione SMS non disponibile', translation_domain=DOMAIN, translation_key='configuration_unavailable')
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key='configuration_unavailable')
     return entries[0]
 
 
@@ -324,7 +336,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         # Start any durable clock quarantine at Core startup, not at the first
         # notification. A quota error must not hide read/delete functionality.
         await state['budget'].initialize_clock()
-    except RouterError as err:
+    except RouterError:
         _LOGGER.warning('SMS send quota on hold or unavailable')
 
     async def status(call: ServiceCall) -> dict:
@@ -336,8 +348,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             budget=_state(hass)['budget']
             result=await budget.status()
             return {**result,'clock_hold_seconds':await budget.clock_hold_seconds()}
-        except RouterError as err:
-            raise HomeAssistantError(str(err), translation_domain=DOMAIN, translation_key="quota_status_unavailable") from None
+        except RouterError:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="quota_status_unavailable") from None
 
     async_register_admin_service(hass,DOMAIN,SERVICE_STATUS,status,schema=vol.Schema({}),supports_response=SupportsResponse.ONLY)
     # Optional native frontend, isolated from the existing OptionsFlow and Notify.
@@ -355,11 +367,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async with state["setup_lock"]:
         # One physical-router configuration per HA installation: prevents alias-IP quota bypass.
         if any(k != entry.entry_id for k in state['entries']):
-            raise ConfigEntryNotReady('È supportata una sola configurazione SMS', translation_domain=DOMAIN, translation_key='single_configuration')
+            raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key='single_configuration')
         if entry.entry_id in state['cleanup_pending']:
             # Never reactivate an entry over a potentially half-loaded platform.
             if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
-                raise ConfigEntryNotReady('Disattivazione SMS incompleta: verificare Home Assistant', translation_domain=DOMAIN, translation_key='unload_incomplete')
+                raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key='unload_incomplete')
             state['cleanup_pending'].discard(entry.entry_id)
             state['entries'].pop(entry.entry_id, None)
         # Capture the configuration generation before the first network await.
@@ -393,20 +405,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             except RouterAuthError:
                 raise RouterError("Configurazione locale non valida") from None
             def check_block_time():
+                if state.get("login_confirmation_required"):
+                    raise RouterLoginConfirmationRequired("Manual router access confirmation required")
                 if time.monotonic() < state.get("poll_block_until", 0):
                     raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key="poll_block_time")
             check_block_time()
-            _track_block_time(hass, client)
+            _track_block_time(hass, client, automatic=True)
             await client.check(on_auth_error=revoke_setup_auth, before_login=check_block_time)
-        except RouterAuthError:
+        except (RouterAuthError, RouterLoginBlockedError, RouterLoginConfirmationRequired) as err:
             if not attached() or not same_router_auth(data_copy,entry.data):
-                raise ConfigEntryNotReady('Credenziali SMS cambiate durante la verifica', translation_domain=DOMAIN, translation_key='credentials_changed') from None
+                raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key='credentials_changed') from None
             revoke_setup_auth()
-            raise ConfigEntryAuthFailed('Accesso FRITZ!Box non verificato', translation_domain=DOMAIN, translation_key='notify_auth') from None
+            raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key='login_blocked' if isinstance(err, (RouterLoginBlockedError, RouterLoginConfirmationRequired)) else 'notify_auth') from None
         except RouterError:
-            raise ConfigEntryNotReady('FRITZ!Box non raggiungibile o certificato non valido', translation_domain=DOMAIN, translation_key='router_unavailable') from None
+            raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key='router_unavailable') from None
         if not current():
-            raise ConfigEntryNotReady('Configurazione SMS cambiata durante la verifica', translation_domain=DOMAIN, translation_key='configuration_changed')
+            raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key='configuration_changed')
         entry.runtime_data=Runtime(entry,client,state['budget'],hass)
         state['entries'][entry.entry_id]=entry
         try:
@@ -414,7 +428,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             # Known before activation, so Notify never flashes available.
             await entry.runtime_data.refresh_quota()
             if not attached():
-                raise ConfigEntryNotReady('Configurazione SMS rimossa durante il caricamento', translation_domain=DOMAIN, translation_key='configuration_removed')
+                raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key='configuration_removed')
             entry.runtime_data.activate()
             remove_listener = entry.add_update_listener(_reload)
             try:

@@ -130,8 +130,9 @@ class SelectiveDeleteTests(unittest.IsolatedAsyncioTestCase):
         snap=await self.c.read_journal(full_snapshot=True)
         digest=deletion_index(snap)[10]
         self.mock.records[0]["text"]="Synthetic replacement"
-        with self.assertRaises(RouterError):
+        with self.assertRaises(RouterError) as caught:
             await self.c.send_sms("+39000000000","Synthetic reply",reserve=self.budget.reserve,settle=self.budget.settle,expected_reply=(10,digest))
+        self.assertEqual(caught.exception.reason, "reply_changed")
         self.assertEqual(self.mock.send_requests,0)
         self.assertEqual((await self.budget.status())["last_outcome"], "not_started")
 
@@ -153,7 +154,8 @@ class SelectiveDeleteTests(unittest.IsolatedAsyncioTestCase):
     async def test_unprojected_reply_field_change(self):
         snap=await self.c.read_journal(full_snapshot=True)
         self.mock.records[0]['unknown_generation']='changed'
-        with self.assertRaises(RouterError):await self.c.send_sms("+39000000000","Synthetic reply",reserve=self.budget.reserve,settle=self.budget.settle,expected_reply=(10,deletion_index(snap)[10]))
+        with self.assertRaises(RouterError) as caught:await self.c.send_sms("+39000000000","Synthetic reply",reserve=self.budget.reserve,settle=self.budget.settle,expected_reply=(10,deletion_index(snap)[10]))
+        self.assertEqual(caught.exception.reason, "reply_changed")
         self.assertEqual(self.mock.send_requests,0)
         self.assertEqual((await self.budget.status())["last_outcome"], "not_started")
 

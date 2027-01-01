@@ -14,7 +14,7 @@ import time
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import DOMAIN
-from .router import RouterError, RouterAuthError, RouterBlockTimeError
+from .router import RouterError, RouterAuthError, RouterBlockTimeError, RouterLoginConfirmationRequired
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -77,7 +77,8 @@ class JournalPoller(DataUpdateCoordinator):
     async def _async_update_data(self):
         if self.stopped or self.runtime.entry.pref_disable_polling:
             return
-        if time.monotonic() < self.runtime.hass.data[DOMAIN].get("poll_block_until",0):
+        if (self.runtime.hass.data[DOMAIN].get("login_confirmation_required")
+                or time.monotonic() < self.runtime.hass.data[DOMAIN].get("poll_block_until",0)):
             self.stop(PollStopReason.BLOCK_TIME)
             return
         self.task = asyncio.current_task()
@@ -108,6 +109,8 @@ class JournalPoller(DataUpdateCoordinator):
                     self.hass.bus.async_fire(f'{DOMAIN}_incoming_observed')
             self.observation_status = "observing"
             self.update_interval = self.period
+        except RouterLoginConfirmationRequired:
+            self.stop(PollStopReason.BLOCK_TIME)
         except RouterBlockTimeError as err:
             state = self.runtime.hass.data[DOMAIN]
             state["poll_block_until"] = max(state.get("poll_block_until", 0), time.monotonic() + err.seconds)

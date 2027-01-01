@@ -55,10 +55,23 @@ Use admin action `vz_fritz_sms.delivery_status` to inspect the last attempt and 
 
 ## 7. Optional polling (development)
 
-Keep Off until authorized hardware checks are completed. Enable reading and choose 15, 30 or 60 minutes (30 recommended). The first cycle and reload establish a baseline. The empty event `vz_fritz_sms_incoming_observed` may occur once per cycle; event timing may be recorded. Busy I/O takes priority, failures trigger backoff and authentication or BlockTime stops observation. No event is guaranteed during downtime. Download integration diagnostics to inspect stable codes; do not share raw configuration. Firmware incoming/new unread direction, read effects, login load and invalid credentials with BlockTime still require hardware verification. [Detailed contract in English](../POLLING-SMS-Q02.md#english).
+Keep Off until authorized hardware checks are completed. Enable reading and choose 15, 30 or 60 minutes (30 recommended). The first cycle and reload establish a baseline. The empty event `vz_fritz_sms_incoming_observed` may occur once per cycle; event timing may be recorded. Busy I/O takes priority, failures trigger backoff and authentication or BlockTime stops observation. A stopped poller remains stopped until explicit reload after reviewing the cause. A zero SID with positive BlockTime in the credential POST requires successful manual reauthentication before automatic logins resume in the current process. No event is guaranteed during downtime. Download integration diagnostics to inspect stable codes; do not share raw configuration. Firmware incoming/new unread direction, read effects, login load and invalid credentials with BlockTime still require hardware verification. [Detailed contract in English](../POLLING-SMS-Q02.md#english).
 
 ## 8. Reconfiguration and recovery
 
 For changed password/TOTP use Reauthenticate when requested or Reconfigure. Verify router identity before changing address or certificate. The flow rejects changing both IP and pin simultaneously: retain the verified value while changing the other. If impossible, disable all mutation, preserve backups and ledgers, remove the entry and configure again read-only. Reauthentication revokes verified sending, manual sending and deletion. Reverify sending with a new approved test (possible SIM charge), then enable desired capabilities separately.
 
 Use the [installation maintenance instructions](INSTALL.md#upgrade-rollback-and-removal) for backup, cache refresh, rollback and removal. See [security](SECURITY.md) and [FAQ](FAQ.md).
+
+
+### Outcomes and quota in the LAB candidate
+
+A committed reservation counts even when sending never starts. The panel
+distinguishes insufficient session time before or after reservation, a changed
+reply source, and an authentication pause. The remaining quota time, when
+available, is a minimum for the detected limit; other rolling windows may
+still block sending. An unavailable outcome ledger suspends deletion, while an
+interrupted operation requires checking the register and outcomes. Native
+confirmation after an uncertain previous outcome displays a dedicated warning
+and requires the same consent. The fixed verification SMS body is Italian.
+See the [quota and rollback guide](../ROLLBACK-QUOTA-SMS.md#english).

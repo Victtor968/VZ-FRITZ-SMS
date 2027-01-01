@@ -162,7 +162,7 @@ await test('load response arrives after TTL and never exposes messages',async()=
 await test('late send response after expiry preserves review and never retries',async()=>{await mount({ttl:1,confirmDelay:true});await load();await compose();await btn('Rivedi SMS').click();await page.getByRole('dialog').getByRole('checkbox').check();await btn('Invia SMS').click();await page.waitForFunction(()=>typeof lab.releaseConfirm==='function');await page.waitForFunction(()=>lab.panel._messages.size===0,{},{timeout:4000});assert.equal(await page.evaluate(()=>lab.panel._review!==null),true);await page.evaluate(()=>lab.releaseConfirm());await page.waitForTimeout(100);assert.equal((await calls()).filter(x=>x[0]==='confirmSend').length,1);assert.equal(await page.evaluate(()=>lab.panel._review!==null),true);assert.equal(await page.evaluate(()=>lab.panel._messages.size),0)});
 await test('native programmatic dialog close cancels token',async()=>{await mount();await load();await compose();await btn('Rivedi SMS').click();await page.getByRole('dialog').waitFor();await page.evaluate(()=>lab.panel.shadowRoot.querySelector('dialog').close());await page.waitForFunction(()=>lab.calls.some(x=>x[0]==='cancel'));assert.equal((await calls()).filter(x=>x[0]==='confirmSend').length,0);assert.equal(await page.evaluate(()=>lab.panel._pending===null),true)});
 await test('modal opening failure cancels token and never confirms',async()=>{await mount();await load();await compose();await page.evaluate(()=>{lab.panel.shadowRoot.querySelector('dialog').showModal=()=>{throw new DOMException('synthetic race','InvalidStateError')}});await btn('Rivedi SMS').click();await page.waitForFunction(()=>lab.calls.some(x=>x[0]==='cancel'));assert.equal(await page.evaluate(()=>lab.panel._pending===null),true);assert.equal((await calls()).filter(x=>x[0]==='confirmSend').length,0)});
-await test('adapter absent is explicit and fails closed',async()=>{await mount();await page.evaluate(()=>{lab.panel.adapter=null});assert.equal(await txt('Adapter non collegato').isVisible(),true);assert.equal((await calls()).length,0)});
+await test('adapter absent is explicit and fails closed',async()=>{await mount();await page.evaluate(()=>{lab.panel.adapter=null});assert.equal(await txt('Server non collegato').isVisible(),true);assert.equal((await calls()).length,0)});
 await test('host demo absent, service error and invalid state fail safely',async()=>{await page.evaluate(()=>lab.mountHost());await page.evaluate(()=>{lab.hass.callService=async()=>{lab.calls.push(['err']);throw Error('synthetic failure')};lab.host.hass=lab.hass});await btn('Carica messaggi').click();await page.waitForFunction(()=>lab.host.view?._loaded);await page.getByText('Info e demo',{exact:false}).first().click();await page.getByRole('switch',{name:'Attiva sirena'}).click();await page.waitForFunction(()=>lab.calls.some(x=>x[0]==='err'));assert.equal(await page.getByText(/Comando non completato/).isVisible(),true);await page.evaluate(()=>{delete lab.hass.states['input_boolean.vz_sms_demo_alarm'];lab.host.hass=lab.hass});assert.equal(await page.getByRole('switch',{name:'Attiva sirena'}).count(),0);await page.evaluate(async()=>await lab.host.toggleDemo());assert.equal((await calls()).filter(x=>x[0]==='err').length,1)});
 
 await test('malformed load shape and repeated in-flight click never leak',async()=>{await mount({badLoad:true,loadDelay:true});await btn('Carica messaggi').click();await page.waitForFunction(()=>typeof lab.releaseLoad==='function');await page.evaluate(()=>lab.panel._load());assert.equal((await calls()).length,1);await page.evaluate(()=>lab.releaseLoad());await page.waitForFunction(()=>lab.panel._phase==='');assert.equal(await txt('Caricamento non riuscito').isVisible(),true);assert.equal((await rows()).length,0)});
@@ -180,13 +180,13 @@ await test('visibility and focus refresh lease; repeated adapter assignment pres
 await test('superseded host adapter cannot route on new HA connection',async()=>{await page.evaluate(()=>lab.mountHost());const result=await page.evaluate(async()=>{let old=lab.host.client;let next={...lab.hass,connection:{}};lab.host.hass=next;let rejected=false;try{await old.load()}catch{rejected=true}return {rejected,calls:lab.calls.length}});assert.deepEqual(result,{rejected:true,calls:0});await page.evaluate(()=>lab.host.client.load());assert.deepEqual(await calls(),[['ws','vz_fritz_sms/panel_load']])});
 await test('superseded host adapter and demo control cannot act on changed administrator',async()=>{await page.evaluate(()=>lab.mountHost());const result=await page.evaluate(async()=>{let old=lab.host.client;let stale=lab.host.demo.querySelector('button');lab.host.hass={...lab.hass,user:{id:'other',is_admin:true}};let rejected=false;try{await old.load()}catch{rejected=true}stale.dispatchEvent(new MouseEvent('click',{bubbles:true}));await Promise.resolve();return {rejected,calls:lab.calls.length}});assert.deepEqual(result,{rejected:true,calls:0})});
 
-await test('quota unavailable makes send disabled; missing status and count-only summaries are explicit',async()=>{await mount({manual:false,quotaUnavailable:true,previous:{confirmed:[],uncertain:[],remaining:[]}});await load();assert.equal(await btn('Nuovo SMS').isDisabled(),true);assert.equal(await page.locator("vz-sms-panel .workspace > .notice").getByText(/Quota invio non verificabile/).isVisible(),true);await page.getByText('Info e demo',{exact:false}).first().click();assert.equal(await page.getByText(/Confermati: 0 · Incerti: 0 · Rimanenti: 0/).isVisible(),true)});
+await test('quota unavailable makes send disabled; missing status and count-only summaries are explicit',async()=>{await mount({manual:false,quotaUnavailable:true,previous:{confirmed:[],uncertain:[],remaining:[]}});await load();assert.equal(await btn('Nuovo SMS').isDisabled(),true);assert.equal(await page.locator("vz-sms-panel .workspace > .notice").getByText(/Quota invio non verificabile/).isVisible(),true);await page.getByText('Info e demo',{exact:false}).first().click();assert.equal(await page.getByText(/Confermati: 0 · Incerti: 0 · Non tentati: 0/).isVisible(),true)});
 await test('unrecognized status and empty preview body remain explicit',async()=>{await mount({previous:{status:'vendor-specific',confirmed:0,uncertain:0,remaining:0},rows:[{key:'empty',direction:'incoming',sender:'',recipient:'',date:'',text:''},{key:'long',direction:'outgoing',sender:'',recipient:'',date:'2026-01-01',text:'a'.repeat(90)}]});await load();await page.getByRole('checkbox').check();await btn('Riabilita dopo verifica').click();await page.getByText('Info e demo',{exact:false}).first().click();assert.equal(await page.getByText(/Stato: da verificare/).isVisible(),true);await btn('Seleziona').click();assert.equal(await page.getByRole('checkbox',{name:/Messaggio vuoto/}).count(),1);assert.equal(await page.getByRole('checkbox',{name:/aaaa…/}).count(),1);await txt('(Messaggio vuoto)').first().click();assert.equal(await page.locator('vz-sms-panel').getByText('(Messaggio vuoto)',{exact:true}).count(),2);await btn('Rivedi eliminazione').click();assert.equal(await page.getByRole('dialog').getByText('(Messaggio vuoto)',{exact:true}).isVisible(),true);await page.getByRole('dialog').getByRole('button',{name:'Annulla',exact:true}).click();assert.equal((await calls()).filter(x=>x[0]==='confirmDelete').length,0)});
 await test('multiline SMS permitted while tab control rejected and compose cancel restores search focus',async()=>{await mount();await load();await compose();await page.getByLabel('Messaggio',{exact:true}).fill('line A\nline B');assert.equal(await btn('Rivedi SMS').isDisabled(),false);await page.getByLabel('Messaggio',{exact:true}).fill('line\tcontrol');assert.equal(await btn('Rivedi SMS').isDisabled(),true);await btn('Annulla').click();assert.equal(await page.evaluate(()=>lab.panel.shadowRoot.activeElement?.type),'search');assert.equal((await calls()).length,1)});
 await test('cancel review from detail and multiple selection; stale earlier callback inert',async()=>{await mount({delay:true});await load();await txt('OLD_CANARY_2026').click();await btn('Rivedi eliminazione').click();await page.waitForFunction(()=>typeof lab.release==='function');await btn('Annulla preparazione').click();await page.evaluate(()=>lab.release());await page.waitForFunction(()=>lab.calls.some(x=>x[0]==='cancel'));assert.equal(await page.evaluate(()=>lab.panel.shadowRoot.activeElement?.dataset.focus),'delete-one');await page.getByRole('button',{name:/Indietro/}).click();await btn('Seleziona').click();await page.getByRole('checkbox').first().check();await page.getByRole('checkbox').first().uncheck();await page.getByRole('checkbox').first().check();await btn('Rivedi eliminazione').click();await page.waitForFunction(()=>lab.calls.filter(x=>x[0]==='prepareDelete').length===2);await btn('Annulla preparazione').click();await page.evaluate(()=>lab.release());await page.waitForFunction(()=>lab.calls.filter(x=>x[0]==='cancel').length===2);assert.equal((await calls()).filter(x=>x[0]==='confirmDelete').length,0)});
 await test('cancel transport rejection remains safe and never becomes unhandled promise',async()=>{await mount({cancelError:true});await load();await compose();await btn('Rivedi SMS').click();await page.getByRole('dialog').getByRole('button',{name:'Annulla',exact:true}).click();await wait(100);assert.equal(await txt('Operazione annullata').isVisible(),true);assert.equal((await calls()).filter(x=>x[0]==='cancel').length,1);assert.equal((await calls()).filter(x=>x[0]==='confirmSend').length,0)});
 await test('failed confirmation after actor change does not leak old actor details',async()=>{await mount({confirmDelay:true,confirmError:true});await load();await compose();await btn('Rivedi SMS').click();await page.getByRole('dialog').getByRole('checkbox').check();await btn('Invia SMS').click();await page.waitForFunction(()=>typeof lab.releaseConfirm==='function');await page.evaluate(()=>{lab.panel.hass={language:'it',user:{id:'next',is_admin:true}};lab.releaseConfirm()});await wait(100);assert.equal(await page.evaluate(()=>lab.panel._messages.size),0);assert.equal(await page.evaluate(()=>lab.panel._draft),null);assert.equal(await page.getByText('Synthetic body',{exact:true}).count(),0);assert.equal((await calls()).filter(x=>x[0]==='confirmSend').length,1)});
-await test('confirmed delete negative report requires reload and no retry',async()=>{await mount({deleteResult:{status:'not_started',confirmed:0,uncertain:0,remaining:1}});await load();await txt('OLD_CANARY_2026').click();await btn('Rivedi eliminazione').click();await page.getByRole('dialog').getByRole('checkbox').check();await btn('Elimina definitivamente').click();await page.waitForFunction(()=>lab.panel._phase==='');assert.equal(await txt('Operazione non riuscita').isVisible(),true);assert.match(await page.locator("vz-sms-panel .workspace > .notice").first().innerText(),/Confermati: 0 · Incerti: 0 · Rimanenti: 1/);assert.equal((await calls()).filter(x=>x[0]==='confirmDelete').length,1)});
+await test('confirmed delete negative report requires reload and no retry',async()=>{await mount({deleteResult:{status:'not_started',confirmed:0,uncertain:0,remaining:1}});await load();await txt('OLD_CANARY_2026').click();await btn('Rivedi eliminazione').click();await page.getByRole('dialog').getByRole('checkbox').check();await btn('Elimina definitivamente').click();await page.waitForFunction(()=>lab.panel._phase==='');assert.equal(await txt('Operazione non riuscita').isVisible(),true);assert.match(await page.locator("vz-sms-panel .workspace > .notice").first().innerText(),/Confermati: 0 · Incerti: 0 · Non tentati: 1/);assert.equal((await calls()).filter(x=>x[0]==='confirmDelete').length,1)});
 await test('detached form submit events do not prepare new intents',async()=>{await mount();await load();await page.evaluate(()=>lab.oldSearch=lab.panel.shadowRoot.querySelector('form.search'));await compose();await page.evaluate(()=>lab.oldCompose=lab.panel.shadowRoot.querySelector('form.form'));await btn('Annulla').click();await page.evaluate(()=>{for(const f of [lab.oldSearch,lab.oldCompose])f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))});assert.equal((await calls()).length,1);assert.equal(await page.evaluate(()=>lab.panel._draft),null)});
 
 
@@ -573,18 +573,45 @@ await test('preflight codes are localized and arbitrary reason or historical mes
     ['journal_unavailable','preflight_journal_unavailable'],['journal_unreadable','preflight_journal_unreadable'],
     ['connection','preflight_connection'],['quota','preflight_quota'],['quota_store','preflight_quota_store'],
     ['clock_hold','preflight_clock_hold'],['previous_changed','preflight_previous_changed'],
+    ['session_margin','preflight_session_margin'],['session_margin_reserved','preflight_session_margin_reserved'],
+    ['reply_changed','preflight_reply_changed'],['block_time','preflight_block_time'],
     ['__proto__','not_started'],['PRIVATE_CANARY','not_started'],[undefined,'not_started']
   ]){
     await mount({confirmResult:{status:'not_started',reason,message:'Registro SMS pieno o oltre la soglia prudenziale di 100: invio bloccato'}});
     await load();await compose();await btn('Rivedi SMS').click();
     await page.getByRole('dialog').getByRole('checkbox').check();await btn('Invia SMS').click();
     await page.waitForFunction(()=>lab.panel._phase==='');
-    const expected=await page.evaluate(async key=>(await import('/vz-sms-i18n.js')).catalogs.it[key],key);
+    const expected=await page.evaluate(async key=>(await import('/vz-sms-i18n.js')).catalogs.it[key].replace('{wait_seconds}','—'),key);
     assert.equal(await txt(expected).isVisible(),true);
     await page.evaluate(()=>lab.panel.hass={...lab.panel.hass,language:'en'});
-    const english=await page.evaluate(async key=>(await import('/vz-sms-i18n.js')).catalogs.en[key],key);
+    const english=await page.evaluate(async key=>(await import('/vz-sms-i18n.js')).catalogs.en[key].replace('{wait_seconds}','—'),key);
     assert.equal(await txt(english).isVisible(),true);
     assert.doesNotMatch(await panel().locator('.workspace > .notice').first().innerText(),/Registro SMS pieno|PRIVATE_CANARY/);
+    assert.equal((await calls()).filter(x=>x[0]==='confirmSend').length,1);
+  }
+});
+await test('store availability and interrupted deletion differ; numeric quota wait is bounded',async()=>{
+  for(const [status,label] of [['store_unavailable','registro esiti non disponibile'],['unavailable','operazione interrotta']]){
+    await mount({previous:{status,confirmed:null,uncertain:null,remaining:null},delete:status!=='store_unavailable'});
+    await load();await page.getByText('Info e demo',{exact:false}).first().click();
+    assert.equal(await page.getByText('Stato: '+label,{exact:false}).isVisible(),true);
+    if(status==='store_unavailable')assert.equal(await btn('Seleziona').isDisabled(),true);
+    await mount({deleteResult:{status,confirmed:0,uncertain:0,remaining:1}});
+    await load();await txt('OLD_CANARY_2026').click();await btn('Rivedi eliminazione').click();
+    await page.getByRole('dialog').getByRole('checkbox').check();await btn('Elimina definitivamente').click();
+    await page.waitForFunction(()=>lab.panel._phase==='');
+    assert.match(await panel().locator('.workspace > .notice').first().innerText(),new RegExp(label));
+    assert.equal((await calls()).filter(x=>x[0]==='confirmDelete').length,1);
+  }
+  for(const [waitSeconds,expected] of [[17,'17'],[0,'—'],[90000,'—'],['17','—']]){
+    await mount({confirmResult:{status:'not_started',reason:'quota',waitSeconds}});
+    await load();await compose();await btn('Rivedi SMS').click();
+    await page.getByRole('dialog').getByRole('checkbox').check();await btn('Invia SMS').click();
+    await page.waitForFunction(()=>lab.panel._phase==='');
+    const notice=panel().locator('.workspace > .notice').first();
+    assert.match(await notice.innerText(),new RegExp('ignota\\): '+expected+'\\.'));
+    await page.evaluate(()=>lab.panel.hass={...lab.panel.hass,language:'en'});
+    assert.match(await notice.innerText(),new RegExp('unknown\\): '+expected+'\\.'));
     assert.equal((await calls()).filter(x=>x[0]==='confirmSend').length,1);
   }
 });
@@ -592,14 +619,14 @@ await test('control replacement metadata is translated without changing SMS or a
   const text='SYNTHETIC � <tag>';
   await mount({rows:[{key:'synthetic',direction:'incoming',sender:'LAB',recipient:'',date:'2026-01-01',text,controlsReplaced:true}]});
   await load();
-  assert.equal(await txt('Caratteri di controllo sostituiti').isVisible(),true);
+  assert.equal(await txt('Caratteri di controllo o formato sostituiti').isVisible(),true);
   await txt(text).click();
   assert.equal(await panel().locator('.message-body').textContent(),text);
   await page.evaluate(()=>lab.panel.hass={...lab.panel.hass,language:'en'});
-  assert.equal(await txt('Control characters replaced').last().isVisible(),true);
+  assert.equal(await txt('Control or formatting characters replaced').last().isVisible(),true);
   await panel().locator('[data-focus=delete-one]').click();
   const dlg=page.getByRole('dialog');await dlg.waitFor();
-  assert.equal(await dlg.getByText('Control characters replaced').isVisible(),true);
+  assert.equal(await dlg.getByText('Control or formatting characters replaced').isVisible(),true);
   assert.equal(await dlg.locator('.message-body').textContent(),text);
   assert.equal(await dlg.getByRole('checkbox').isChecked(),false);
   assert.equal((await calls()).filter(x=>x[0].startsWith('confirm')).length,0);

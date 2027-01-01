@@ -55,7 +55,7 @@
       "message": "Sending did not start: safety wait after a clock change, restart or migration (up to 24 hours)."
     },
     "notify_quota": {
-      "message": "Sending did not start: quota reached. Wait at least one minute and until the rolling one-hour and 24-hour windows allow sending."
+      "message": "Sending did not start: quota reached. No new attempt was reserved. At least one minute must pass between reservations, subject to the rolling one-hour and 24-hour limits. Minimum remaining wait for the detected limit (seconds, — if unknown): {wait_seconds}."
     },
     "notify_quota_store": {
       "message": "Sending did not start: the local quota ledger is unavailable or invalid."
@@ -68,6 +68,21 @@
     },
     "notify_uncertain_auth": {
       "message": "Outcome unconfirmed. Check the journal, complete reauthentication and never retry automatically."
+    },
+    "notify_session_margin": {
+      "message": "Sending did not start: insufficient session time. Refresh and confirm again. No quota attempt was reserved."
+    },
+    "notify_session_margin_reserved": {
+      "message": "Sending did not start: insufficient session time. Refresh and confirm again. One reserved attempt counts against quota."
+    },
+    "notify_reply_changed": {
+      "message": "Sending did not start: the original message changed. Refresh and review it again. One reserved attempt counts against quota."
+    },
+    "notify_block_time": {
+      "message": "Sending did not start: the router requested an authentication pause. One reserved attempt counts against quota. If access was not confirmed, complete manual reauthentication after clearance."
+    },
+    "login_blocked": {
+      "message": "Access was not confirmed and the router requested an authentication pause. Wait for clearance and check credentials through manual reauthentication."
     }
   },
   "config": {
@@ -99,7 +114,7 @@
       },
       "features": {
         "title": "3 · Choose features",
-        "description": "Enable reading and sending separately. Reading is manual and admin-only; sending uses one fixed recipient and may incur SIM charges. You can change these options later. Notify is available only after an explicitly approved manual test.",
+        "description": "Enable reading and sending separately. Manual access to the register is admin-only. Optional polling can observe incoming messages; sending uses one fixed recipient and may incur SIM charges. You can change these options later. Notify is available only after an explicitly approved manual test.",
         "data": {
           "enable_read": "Read SMS journal",
           "enable_send": "Enable SMS sending"
@@ -124,7 +139,7 @@
     },
     "abort": {
       "already_configured": "Only one SMS router is supported. Use Reconfigure.",
-      "reconfigure_successful": "Router access updated.",
+      "reconfigure_successful": "Router access updated. Sending verification, manual sending and deletion were reset.",
       "reauth_successful": "Access updated. Manual sending and deletion are disabled. Verify sending again; separately enable only the desired features.",
       "configuration_changed": "Configuration changed. Reopen configuration."
     }
@@ -162,7 +177,7 @@
       },
       "verify": {
         "title": "Verify SMS sending",
-        "description": "Recipient: {recipient}. Test SMS: VZ FRITZ SMS: test autorizzato. SIM charges may apply. Previous outcome: {previous}. — no prior attempt; × not started; ⚠ at least one retained attempt has an uncertain outcome: check the journal before authorizing a new send; ✓ accepted by the router: check delivery. Confirmation authorizes a single new test after checking prior attempts.",
+        "description": "Recipient: {recipient}. Test SMS (fixed Italian text): VZ FRITZ SMS: test autorizzato. SIM charges may apply. Previous outcome: {previous}. — no prior attempt; × not started; ⚠ at least one retained attempt has an uncertain outcome: check the journal before authorizing a new send; ✓ accepted by the router: check delivery. Confirmation authorizes a single new test after checking prior attempts.",
         "data": {
           "confirm": "I checked prior attempts and authorize one SMS"
         }
@@ -250,6 +265,29 @@
           "review": "Message to send · preview",
           "confirm": "I reviewed the previous outcome and authorize one SMS to this number"
         }
+      },
+      "verify_uncertain": {
+        "title": "Verify SMS sending",
+        "description": "Previous outcome uncertain. Check the SMS journal before authorizing any new operation. Avoid repeating the previous operation until you have checked its outcome. Recipient: {recipient}. Test SMS (fixed Italian text): VZ FRITZ SMS: test autorizzato. SIM charges may apply. Previous outcome: {previous}. — no prior attempt; × not started; ⚠ at least one retained attempt has an uncertain outcome: check the journal before authorizing a new send; ✓ accepted by the router: check delivery. Confirmation authorizes a single new test after checking prior attempts.",
+        "data": {
+          "confirm": "I checked prior attempts and authorize one SMS"
+        }
+      },
+      "manual_confirm_uncertain": {
+        "title": "Confirm SMS send",
+        "description": "Previous outcome uncertain. Check the SMS journal before authorizing any new operation. Avoid repeating the previous operation until you have checked its outcome. Recipient: {recipient}. Previous outcome: {previous}. — no prior attempt; × not started; ⚠ at least one retained attempt has an uncertain outcome: check the journal before authorizing a new send; ✓ accepted by the router: check delivery. One send, possible SIM charges. Editing the preview blocks confirmation.",
+        "data": {
+          "review": "Message to send · preview",
+          "confirm": "I reviewed the previous outcome and authorize one SMS to this number"
+        }
+      },
+      "delete_confirm_uncertain": {
+        "title": "Confirm permanent deletion",
+        "description": "Previous outcome uncertain. Check the SMS journal before authorizing any new operation. Avoid repeating the previous operation until you have checked its outcome. You will delete {count} SMS from the router. They cannot be recovered. Previous outcome: {previous}. — no prior attempt; ✓ deletion verified; ⚠ uncertain outcome; ◐ partial deletion; ↻ journal changed; × operation interrupted. Verified: {confirmed}; uncertain: {uncertain}; not attempted: {remaining}. Check the journal and preview. Editing the preview blocks confirmation. Legend: ↓ received, ↑ sent, ? unverified direction; ← sender, → recipient, # number, ∅ empty.",
+        "data": {
+          "review": "Selected messages · preview",
+          "confirm": "I checked the journal and confirm permanent deletion of the selected messages only"
+        }
       }
     },
     "error": {
@@ -268,11 +306,15 @@
       "test_not_started_journal_unavailable": "Test not started: no SMS was sent. The router did not provide the SMS journal. Close and reopen verification.",
       "test_not_started_journal_unreadable": "Test not started: no SMS was sent. The SMS journal format was not recognized.",
       "test_not_started_clock_hold": "Test not started: no SMS was sent. Safety wait after a clock change, restart or migration (up to 24 hours).",
-      "test_not_started_quota": "Sending did not start: quota reached. Wait at least one minute and until the rolling one-hour and 24-hour windows allow sending. No SMS was sent.",
+      "test_not_started_quota": "Sending did not start: quota reached. No new attempt was reserved. At least one minute must pass between reservations, subject to the rolling one-hour and 24-hour limits. No SMS was sent. Minimum remaining wait for the detected limit (seconds, — if unknown): {wait_seconds}.",
       "test_not_started_quota_store": "Test not started: no SMS was sent. The local quota ledger is unavailable or invalid.",
       "test_not_started_previous_changed": "Test not started: no SMS was sent. The previous outcome changed: reopen verification and check it again.",
       "invalid_quota_profile": "Select a valid quota profile.",
-      "invalid_poll_interval": "Select a valid interval and enable reading to activate polling."
+      "invalid_poll_interval": "Select a valid interval and enable reading to activate polling.",
+      "test_not_started_session_margin": "Sending did not start: insufficient session time. Refresh and confirm again. No quota attempt was reserved.",
+      "test_not_started_session_margin_reserved": "Sending did not start: insufficient session time. Refresh and confirm again. One reserved attempt counts against quota.",
+      "test_not_started_reply_changed": "Sending did not start: the original message changed. Refresh and review it again. One reserved attempt counts against quota.",
+      "test_not_started_block_time": "Sending did not start: the router requested an authentication pause. One reserved attempt counts against quota. If access was not confirmed, complete manual reauthentication after clearance."
     },
     "abort": {
       "journal_closed": "Journal closed, no text saved.",
@@ -300,7 +342,7 @@
       "manual_not_started_journal_unavailable": "Sending did not start: the router did not provide the SMS journal.",
       "manual_not_started_journal_unreadable": "Sending did not start: the SMS journal format was not recognized.",
       "manual_not_started_clock_hold": "Sending did not start: safety wait after a clock change, restart or migration (up to 24 hours).",
-      "manual_not_started_quota": "Sending did not start: quota reached. Wait at least one minute and until the rolling one-hour and 24-hour windows allow sending.",
+      "manual_not_started_quota": "Sending did not start: quota reached. No new attempt was reserved. At least one minute must pass between reservations, subject to the rolling one-hour and 24-hour limits. Minimum remaining wait for the detected limit (seconds, — if unknown): {wait_seconds}.",
       "manual_not_started_quota_store": "Sending did not start: the local quota ledger is unavailable or invalid.",
       "manual_not_started_previous_changed": "Sending did not start: the previous outcome changed. Reopen and check it again.",
       "delete_status_none": "No previous deletion attempt.",
@@ -310,7 +352,12 @@
       "delete_status_changed": "Journal changed. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}.",
       "delete_status_unavailable": "Operation stopped. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}.",
       "delete_status_store_error": "Outcome ledger unavailable. Deletion blocked; check local ledger availability and integrity.",
-      "delete_result_partial": "Partial deletion. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}."
+      "delete_result_partial": "Partial deletion. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}.",
+      "manual_not_started_session_margin": "Sending did not start: insufficient session time. Refresh and confirm again. No quota attempt was reserved.",
+      "manual_not_started_session_margin_reserved": "Sending did not start: insufficient session time. Refresh and confirm again. One reserved attempt counts against quota.",
+      "manual_not_started_reply_changed": "Sending did not start: the original message changed. Refresh and review it again. One reserved attempt counts against quota.",
+      "manual_not_started_block_time": "Sending did not start: the router requested an authentication pause. One reserved attempt counts against quota. If access was not confirmed, complete manual reauthentication after clearance.",
+      "delete_result_store_unavailable": "Outcome ledger unavailable. Deleted and verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}. Check the local ledger before trying again."
     }
   },
   "selector": {

@@ -408,14 +408,14 @@ class AttemptBudget:
                         raise SendPreflightError('Ultimo esito SMS cambiato: riaprire la verifica e controllare il registro', 'previous_changed')
                 latest=conn.execute('SELECT MAX(at) FROM attempts WHERE id>?',(cutoff,)).fetchone()[0]
                 if latest is not None and (now<latest or now-latest<60):
-                    raise SendPreflightError(f'Quota SMS: attendere almeno un minuto tra tentativi ({math.ceil(latest+60-now)} s residui)', 'quota')
+                    raise SendPreflightError(f'Quota SMS: attendere almeno un minuto tra tentativi ({math.ceil(latest+60-now)} s residui)', 'quota', wait_seconds=math.ceil(latest+60-now))
                 hourly, daily=self._limits()
                 if conn.execute('SELECT COUNT(*) FROM attempts WHERE id>? AND at > ?', (cutoff,now-3600,)).fetchone()[0]>=hourly:
                     at=conn.execute('SELECT at FROM attempts WHERE id>? ORDER BY at DESC LIMIT 1 OFFSET ?', (cutoff,hourly-1)).fetchone()[0]
-                    raise SendPreflightError(f'Quota SMS: limite orario raggiunto; attendere {math.ceil((at+3600-now)/60)} min', 'quota')
+                    raise SendPreflightError(f'Quota SMS: limite orario raggiunto; attendere {math.ceil((at+3600-now)/60)} min', 'quota', wait_seconds=math.ceil(at+3600-now))
                 if conn.execute('SELECT COUNT(*) FROM attempts WHERE id>? AND at > ?', (cutoff,now-86400,)).fetchone()[0]>=daily:
                     at=conn.execute('SELECT at FROM attempts WHERE id>? ORDER BY at DESC LIMIT 1 OFFSET ?', (cutoff,daily-1)).fetchone()[0]
-                    raise SendPreflightError(f'Quota SMS: limite giornaliero raggiunto; attendere {math.ceil((at+86400-now)/60)} min', 'quota')
+                    raise SendPreflightError(f'Quota SMS: limite giornaliero raggiunto; attendere {math.ceil((at+86400-now)/60)} min', 'quota', wait_seconds=math.ceil(at+86400-now))
                 # Preserve most recent old reservation conservatively during pruning.
                 conn.execute("DELETE FROM attempts WHERE (id <= ? OR at <= ?) AND (state!='reserved' OR id<>(SELECT MAX(id) FROM attempts))",(cutoff,now-86400))
                 cur=conn.execute('INSERT INTO attempts(at,state) VALUES (?,?)',(now,'reserved')); ident=int(cur.lastrowid);self._commit(conn);self._schema_v3=True;return ident

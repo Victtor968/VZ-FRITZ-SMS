@@ -244,6 +244,18 @@ class JournalFailureTests(Base):
                 await self.client.read_journal()
             self.assertFalse(self.mock.auth)
 
+    async def test_delete_store_unreadable_before_login(self):
+        from unittest.mock import AsyncMock, patch
+        snapshot = await self.client.read_journal(full_snapshot=True)
+        with patch.object(self.ledger, "status", AsyncMock(side_effect=r.RouterError("synthetic"))), \
+             patch.object(self.client, "_login", AsyncMock()) as login:
+            result = await self.client.delete_selected(
+                snapshot, [10], guard=lambda: None, ledger=self.ledger, expected_generation=0)
+        self.assertEqual(result, {"status": "store_unavailable", "confirmed": 0, "uncertain": 0, "remaining": 1})
+        login.assert_not_awaited()
+        self.assertEqual(self.mock.deletes, [])
+        self.assertEqual((await self.ledger.status())["generation"], 0)
+
     async def test_delete_stops_without_mutation_when_list_missing(self):
         snapshot = await self.client.read_journal(full_snapshot=True)
         self.mock.fault["list"] = {"data": {}}

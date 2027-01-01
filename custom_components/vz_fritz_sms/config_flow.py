@@ -17,7 +17,7 @@ from homeassistant.helpers.selector import BooleanSelector, TextSelector, TextSe
 from . import create_client, settings, _state
 from .budget import QUOTA_PROFILES
 from .const import CONF_ENABLE_READ, CONF_ENABLE_SEND, CONF_ENABLE_DELETE, CONF_ENABLE_MANUAL_SEND, CONF_FINGERPRINT, CONF_VERIFIED_SEND, DOMAIN, CONF_QUOTA_PROFILE, CONF_POLL_INTERVAL, POLL_INTERVALS
-from .router import RouterError, RouterAuthError, SendPreflightError, SendUncertain, SendUncertainAuth, JournalCapacityError, validate_host,validate_pin, validate_target, validate_message, deletion_index, deletion_selection, MAX_DELETE_BATCH
+from .router import RouterError, RouterAuthError, SendPreflightError, PREFLIGHT_REASONS, SendUncertain, SendUncertainAuth, JournalCapacityError, validate_host,validate_pin, validate_target, validate_message, deletion_index, deletion_selection, MAX_DELETE_BATCH
 import hashlib
 
 class StrictBooleanSelector(BooleanSelector):
@@ -52,7 +52,7 @@ def normalize_certificate(value: str) -> str:
 
 def not_started_key(prefix: str, err: SendPreflightError) -> str:
     """Translation key from a fixed local category, never from exception text."""
-    return prefix if err.reason == "other" else f"{prefix}_{err.reason}"
+    return f"{prefix}_{err.reason}" if isinstance(err.reason, str) and err.reason in PREFLIGHT_REASONS and err.reason != "other" else prefix
 
 
 def router_schema(host="192.168.178.1", pin=""):
@@ -155,6 +155,9 @@ class VZFritzSMSFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors[CONF_TOKEN] = "invalid_token"
             if not errors:
                 data = {**self._pending,CONF_USERNAME:username,CONF_PASSWORD:user_input[CONF_PASSWORD],CONF_TOKEN:secret}
+                state = _state(self.hass)
+                if not existing and state.get("login_confirmation_required") and self._async_current_entries():
+                    return self.async_abort(reason="already_configured")
                 try:
                     await create_client(self.hass,data).check()  # No SMS request.
                 except RouterError:
@@ -162,7 +165,12 @@ class VZFritzSMSFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 else:
                     if existing:
                         if not self._entry_current(existing):return self.async_abort(reason="configuration_changed")
+                        _state(self.hass).pop("login_confirmation_required", None)
                         return self.async_update_reload_and_abort(existing,data_updates=data,options={**existing.options,CONF_VERIFIED_SEND:False,CONF_ENABLE_DELETE:False,CONF_ENABLE_MANUAL_SEND:False})
+                    if state.get("login_confirmation_required"):
+                        if self._async_current_entries():
+                            return self.async_abort(reason="already_configured")
+                        state.pop("login_confirmation_required", None)
                     self._pending = data
                     return await self.async_step_features()
         # Never suggest password or TOTP secret on retry.
@@ -351,6 +359,9 @@ class VZFritzSMSOptions(config_entries.OptionsFlow):
         schema=vol.Schema({vol.Required("selection"):SelectSelector(SelectSelectorConfig(options=options,multiple=True,mode=SelectSelectorMode.LIST))})
         return self.async_show_form(step_id="delete_select",data_schema=schema,errors=errors,last_step=False)
 
+    async def async_step_delete_confirm_uncertain(self,user_input=None):
+        return await self.async_step_delete_confirm(user_input)
+
     async def async_step_delete_confirm(self,user_input=None):
         if not self._same_snapshot(getattr(self,"_delete_snapshot",None),self._delete_config_snapshot()) or getattr(self,"_delete_consumed",True) or not getattr(self,"_delete_selected",[]):
             return self.async_abort(reason="configuration_changed")
@@ -378,7 +389,7 @@ class VZFritzSMSOptions(config_entries.OptionsFlow):
         schema=vol.Schema({vol.Required("review",description={"suggested_value":text}):TextSelector(TextSelectorConfig(multiline=True)),vol.Required("confirm",default=False):StrictBooleanSelector()})
         previous=self._delete_previous
         prior = DELETE_OUTCOME_SYMBOLS[previous["status"]]
-        return self.async_show_form(step_id="delete_confirm",data_schema=schema,errors=errors,description_placeholders={
+        return self.async_show_form(step_id="delete_confirm_uncertain" if previous["status"] == "uncertain" else "delete_confirm",data_schema=schema,errors=errors,description_placeholders={
             "count":str(len(selected)), "previous":prior,
             **{key:str(previous[key]) for key in ("confirmed","uncertain","remaining")},
         },last_step=False)
@@ -454,6 +465,9 @@ class VZFritzSMSOptions(config_entries.OptionsFlow):
         if not self._manual_reply:schema={vol.Required("recipient",default=user_input.get("recipient","") if user_input else ""):PHONE,**schema}
         return self.async_show_form(step_id=step_id,data_schema=vol.Schema(schema),errors=errors,description_placeholders={"recipient":self._manual_target},last_step=False)
 
+    async def async_step_manual_confirm_uncertain(self,user_input=None):
+        return await self.async_step_manual_confirm(user_input)
+
     async def async_step_manual_confirm(self,user_input=None):
         if not self._same_snapshot(getattr(self,"_manual_snapshot",None),self._delete_config_snapshot()) or getattr(self,"_manual_consumed",True) or not getattr(self,"_manual_message",""):
             return self.async_abort(reason="configuration_changed")
@@ -473,7 +487,10 @@ class VZFritzSMSOptions(config_entries.OptionsFlow):
                 except RouterAuthError:
                     return self.async_abort(reason="manual_not_started_auth")
                 except SendPreflightError as err:
-                    return self.async_abort(reason=not_started_key("manual_not_started",err))
+                    reason=not_started_key("manual_not_started",err)
+                    if err.reason == "quota":
+                        return self.async_abort(reason=reason,description_placeholders={"wait_seconds":str(err.wait_seconds) if err.wait_seconds is not None else "—"})
+                    return self.async_abort(reason=reason)
                 except (RouterError,AttributeError):
                     return self.async_abort(reason="manual_not_started")
                 finally:
@@ -481,7 +498,10 @@ class VZFritzSMSOptions(config_entries.OptionsFlow):
                 return self.async_abort(reason="manual_accepted")
         prior=self._manual_previous[1]
         schema=vol.Schema({vol.Required("review",description={"suggested_value":self._manual_message}):TextSelector(TextSelectorConfig(multiline=True)),vol.Required("confirm",default=False):StrictBooleanSelector()})
-        return self.async_show_form(step_id="manual_confirm",data_schema=schema,errors=errors,description_placeholders={"recipient":self._manual_target,"previous":SEND_OUTCOME_SYMBOLS.get(prior,"⚠")},last_step=False)
+        return self.async_show_form(step_id="manual_confirm_uncertain" if prior == "uncertain" else "manual_confirm",data_schema=schema,errors=errors,description_placeholders={"recipient":self._manual_target,"previous":SEND_OUTCOME_SYMBOLS.get(prior,"⚠")},last_step=False)
+
+    async def async_step_verify_uncertain(self,user_input=None):
+        return await self.async_step_verify(user_input)
 
     async def async_step_verify(self,user_input=None):
         runtime=getattr(self.config_entry,'runtime_data',None)
@@ -529,12 +549,14 @@ class VZFritzSMSOptions(config_entries.OptionsFlow):
                     errors["base"]="test_not_started_auth"
                 except SendPreflightError as err:
                     errors["base"]=not_started_key("test_not_started",err)
+                    if err.reason == "quota":
+                        hints["wait_seconds"] = str(err.wait_seconds) if err.wait_seconds is not None else "—"
                 except (RouterError,AttributeError):
                     # Unproven, including revocation after acceptance: stay conservative.
                     errors["base"]="test_incomplete"
                 else:
                     return self.async_create_entry(title="",data={**self.config_entry.options,CONF_VERIFIED_SEND:True})
-        return self.async_show_form(step_id="verify",data_schema=vol.Schema({vol.Required("confirm",default=False):StrictBooleanSelector()}),errors=errors,description_placeholders=hints)
+        return self.async_show_form(step_id="verify_uncertain" if outcome == "uncertain" else "verify",data_schema=vol.Schema({vol.Required("confirm",default=False):StrictBooleanSelector()}),errors=errors,description_placeholders=hints)
 
     async def async_step_settings(self,user_input=None):
         snapshot=(getattr(self.config_entry,"runtime_data",None),self.config_entry.data,self.config_entry.options,self.config_entry.modified_at)

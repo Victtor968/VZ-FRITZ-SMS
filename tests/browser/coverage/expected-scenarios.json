@@ -108,6 +108,7 @@
   "host demo language follows HA without replacing view or service call",
   "synthetic render matrix IT EN fallback pseudo with font stress",
   "preflight codes are localized and arbitrary reason or historical message is ignored",
+  "store availability and interrupted deletion differ; numeric quota wait is bounded",
   "control replacement metadata is translated without changing SMS or authorizing deletion",
   "localized dates preserve exact source in deletion preview and reject malformed metadata",
   "demo status does not rewrite on repeated HA updates and revocation is safe"

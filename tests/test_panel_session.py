@@ -90,16 +90,21 @@ class PanelSessionTests(unittest.IsolatedAsyncioTestCase):
         self.controller.clock=lambda:0;self.admin.is_active=True
 
     async def test_preflight_reason_whitelist(self):
-        for reason in (*PREFLIGHT_REASONS, 'PRIVATE_CANARY', None):
+        for reason in (*PREFLIGHT_REASONS, 'PRIVATE_CANARY', None, []):
             await self.controller.load(self.owner)
             intent = await self.controller.prepare_send(self.owner, '+39000000002', 'test', None)
             self.runtime.send_manual.side_effect = SendPreflightError('historical diagnostic', reason)
             result = await self.controller.confirm_send(self.owner, intent['token'], True)
             self.assertEqual(result['status'], 'not_started')
-            self.assertEqual(result['reason'], reason if reason in PREFLIGHT_REASONS else 'other')
+            self.assertEqual(result['reason'], reason if isinstance(reason,str) and reason in PREFLIGHT_REASONS else 'other')
             self.assertEqual(result['message'], 'historical diagnostic')
             with self.assertRaises(RouterError):
                 await self.controller.confirm_send(self.owner, intent['token'], True)
+        await self.controller.load(self.owner)
+        intent = await self.controller.prepare_send(self.owner, '+39000000002', 'test', None)
+        self.runtime.send_manual.side_effect = SendPreflightError('synthetic quota', 'quota', wait_seconds=17)
+        result = await self.controller.confirm_send(self.owner, intent['token'], True)
+        self.assertEqual(result, {'status':'not_started','reason':'quota','message':'synthetic quota','waitSeconds':17})
         await self.controller.load(self.owner)
         intent = await self.controller.prepare_send(self.owner, '+39000000002', 'test', None)
         self.runtime.send_manual.side_effect = RouterAuthError('historical auth diagnostic')
@@ -145,13 +150,16 @@ class PanelSessionTests(unittest.IsolatedAsyncioTestCase):
             result=await self.controller.load(self.owner)
         self.patch.start()
         self.assertTrue(result['readEnabled']);self.assertFalse(result['deleteEnabled'])
-        self.assertEqual(result['previousDelete']['status'],'unavailable')
+        self.assertEqual(result['previousDelete']['status'],'store_unavailable')
         self.assertGreater(result['expiresIn'],0)
+        self.assertEqual(result['previousDelete'], {'status':'store_unavailable','confirmed':None,'uncertain':None,'remaining':None})
         self.assertEqual(p.clean('a\r\nb'),'a\nb')
         self.assertEqual(p.clean('a\u202eb'),'a�b')
         self.assertEqual(p.public_row('key', {'text':'a\u202eb'})['text'], 'a�b')
         self.assertIs(p.public_row('key', {'text':'a\u202eb'})['controlsReplaced'], True)
         self.assertIs(p.public_row('key', {'text':'a�b'})['controlsReplaced'], False)
+        self.assertEqual(p.public_row('key', {'text':'a\u200db'})['text'], 'a�b')
+        self.assertIs(p.public_row('key', {'text':'a\u200db'})['controlsReplaced'], True)
 
     async def test_alias_reply_and_invalid_tokens(self):
         raw = row(1)

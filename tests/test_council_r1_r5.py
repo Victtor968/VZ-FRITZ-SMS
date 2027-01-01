@@ -436,11 +436,13 @@ class RetainedRisk(Harness):
         self.unverified()
         flow = self.options_flow()
         form = await flow.async_step_verify()
+        self.assertEqual(form["step_id"], "verify_uncertain")
         self.assertEqual("⚠", form["description_placeholders"]["previous"])
         self.entry.options["verified_send"] = self.runtime.options["verified_send"] = True
         flow = self.options_flow()
         await flow.async_step_compose()
         form = await flow.async_step_compose({"recipient": TARGET, "message": "LAB"})
+        self.assertEqual(form["step_id"], "manual_confirm_uncertain")
         self.assertEqual("⚠", form["description_placeholders"]["previous"])
         result = await flow.async_step_manual_confirm({"review": "LAB", "confirm": True})
         self.assertEqual(result, {"reason": "manual_accepted"})
@@ -460,8 +462,9 @@ class RetainedRisk(Harness):
         await self.uncertain_then_not_started()
         await self.notify.async_send_message("LAB")
         self.assertEqual(self.mock.sends, ["LAB"])
-        with self.assertRaisesRegex(sms.HomeAssistantError, "un minuto"):
+        with self.assertRaises(sms.HomeAssistantError) as caught:
             await self.notify.async_send_message("LAB")
+        self.assertEqual(caught.exception.translation_key, "notify_quota")
         self.assertEqual(self.mock.sends, ["LAB"])
 
     async def test_retention_limit_of_the_projection(self):

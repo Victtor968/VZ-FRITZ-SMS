@@ -113,6 +113,25 @@ class FlowCases(unittest.IsolatedAsyncioTestCase):
                          "target": "", "verified_send": False})
         self.no_writes()
 
+    async def test_initial_flow_cannot_clear_other_entry_login_latch(self):
+        self.state["login_confirmation_required"] = True
+        self.user._pending = {"host": self.entry.data["host"], "certificate_sha256": "f" * 64}
+        credentials = dict(username="synthetic", password=PASSWORD, token=SECRET)
+        with patch.object(self.user, "_async_current_entries", return_value=[self.entry]):
+            denied = await self.user.async_step_credentials(credentials)
+        self.assertEqual(denied["reason"], "already_configured")
+        self.assertTrue(self.state["login_confirmation_required"])
+        self.factory.assert_not_called()
+        with patch.object(self.user, "_async_current_entries", side_effect=[[], [self.entry]]):
+            raced = await self.user.async_step_credentials(credentials)
+        self.assertEqual(raced["reason"], "already_configured")
+        self.assertTrue(self.state["login_confirmation_required"])
+        with patch.object(self.user, "_async_current_entries", return_value=[]):
+            allowed = await self.user.async_step_credentials(credentials)
+        self.assertEqual(allowed["step_id"], "features")
+        self.assertNotIn("login_confirmation_required", self.state)
+        self.no_writes()
+
     async def test_reconfigure_changes_before_and_during_check(self):
         self.user.context = {"source": "reconfigure"}
         router = dict(host=self.entry.data["host"], certificate_sha256="f" * 64)
@@ -132,10 +151,12 @@ class FlowCases(unittest.IsolatedAsyncioTestCase):
             await self.user.async_step_reconfigure()
             form = await self.user.async_step_reconfigure(router)
             self.assertEqual(form["step_id"], "credentials")
+            self.state["login_confirmation_required"] = True
             self.client.check.side_effect = change
             stale = await self.user.async_step_credentials(dict(username="lab", password=PASSWORD, token=SECRET))
             self.assertEqual(stale["reason"], "configuration_changed")
             self.client.check.assert_awaited_once_with()
+            self.assertTrue(self.state["login_confirmation_required"])
             update.assert_not_called()
 
     async def test_recipient_and_settings_validation(self):

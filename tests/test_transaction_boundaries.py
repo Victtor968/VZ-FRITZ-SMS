@@ -77,6 +77,11 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         from tests.test_protocol import CH, SID
         initial=ET.fromstring(f'<SessionInfo><Challenge>{CH}</Challenge><BlockTime>0</BlockTime></SessionInfo>')
         for xml in ('','<SID>bad</SID>', '<SID>0000000000000000</SID><BlockTime>4</BlockTime>',
+                    '<SID x="a">0000000000000000</SID><BlockTime>4</BlockTime>',
+                    '<SID>0000000000000000<x/></SID><BlockTime>4</BlockTime>',
+                    '<SID>0000000000000000</SID><SID>other</SID><BlockTime>4</BlockTime>',
+                    '<SID>0000000000000000</SID><x:SID xmlns:x="urn:synthetic">other</x:SID><BlockTime>4</BlockTime>',
+                    f'<SID>{SID}</SID><BlockTime>4</BlockTime>',
                     '<SID>0000000000000000</SID><SID>other</SID>',
                     '<SID>0000000000000000</SID><BlockTime>0</BlockTime><BlockTime>60</BlockTime>',
                     '<SID>0000000000000000</SID><BlockTime>0<x/>60</BlockTime>', f'<SID>{SID}</SID>'):
@@ -87,5 +92,8 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(RouterError) as caught:
                     await self.c.check(on_auth_error=lambda:revoked.append(True))
             self.assertNotIsInstance(caught.exception,RouterAuthError)
+            from custom_components.vz_fritz_sms.router import RouterLoginBlockedError
+            self.assertEqual(isinstance(caught.exception, RouterLoginBlockedError),
+                             xml == '<SID>0000000000000000</SID><BlockTime>4</BlockTime>')
             self.assertEqual(revoked,[])
             self.assertIsNone(self.c._sid)

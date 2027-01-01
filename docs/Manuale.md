@@ -80,4 +80,16 @@ Nel candidato di sviluppo la plancia usa la lingua del profilo HA (IT, EN, fallb
 
 ## 9. Polling e diagnosi (sviluppo)
 
-Solo dopo la prova hardware autorizzata, in Impostazioni abilita lettura e scegli osservazione 15/30/60 minuti (30 consigliato); Off disattiva. Il primo ciclo stabilisce la baseline. L’evento `vz_fritz_sms_incoming_observed` è vuoto e non certifica nuovi SMS non letti; può essere registrato l’orario. Mancano ancora prove hardware direzione/new unread, effetti smsList e credenziali errate con BlockTime. Nessun avviso garantito a HA spento. Scarica diagnostica nativa per esaminare codici di stop; non condividere configurazioni o token. Usa `vz_fritz_sms.delivery_status` per l’ultimo esito e il tempo di attesa quota, senza testo o numero. Consulta [polling](POLLING-SMS-Q02.md), [quota](ROLLBACK-QUOTA-SMS.md) e [FAQ](FAQ.md).
+Solo dopo la prova hardware autorizzata, in Impostazioni abilita lettura e scegli osservazione 15/30/60 minuti (30 consigliato); Off disattiva. Il primo ciclo stabilisce la baseline. L’evento `vz_fritz_sms_incoming_observed` è vuoto e non certifica nuovi SMS non letti; può essere registrato l’orario. Mancano ancora prove hardware direzione/new unread, effetti smsList e credenziali errate con BlockTime. Nessun avviso garantito a HA spento. Dopo un arresto per BlockTime, autenticazione o saturazione, il polling resta fermo fino a reload esplicito dopo verifica della causa. Con SID zero e BlockTime positivo nel POST, la riautenticazione manuale riuscita è richiesta prima di riattivare gli accessi automatici nel processo corrente. Scarica diagnostica nativa per esaminare codici di stop; non condividere configurazioni o token. Usa `vz_fritz_sms.delivery_status` per l’ultimo esito e il tempo di attesa quota, senza testo o numero. Consulta [polling](POLLING-SMS-Q02.md), [quota](ROLLBACK-QUOTA-SMS.md) e [FAQ](FAQ.md).
+
+
+### Esiti e quota nel candidato LAB
+
+Le prenotazioni effettuate prima di un blocco contano anche se l’SMS non è
+partito. La plancia distingue margine sessione insufficiente prima o dopo la
+prenotazione, messaggio di risposta cambiato e pausa di autenticazione. Il
+tempo residuo di quota, quando disponibile, indica il minimo per il limite
+rilevato e le altre finestre possono ancora bloccare. Un registro degli esiti
+non disponibile sospende la cancellazione; un'operazione interrotta richiede
+controllo del registro e degli esiti. La conferma nativa con esito precedente
+incerto presenta un avviso dedicato e richiede il consueto consenso.

@@ -46,3 +46,12 @@ Ambiente Python 3.14.3 e Node v25.5.0; nessuna dipendenza aggiunta all'ambiente.
 | `node tests/browser/coverage/i18n-static.mjs` | FAIL MODULE_NOT_FOUND @babel/parser, prima dell'AST. Nessun npm install. |
 
 Il gate statico nativo è ora parte del workflow e del comando LAB preesistente; l'AST browser resta obbligatorio. Non ho eseguito Docker, Chromium, Hassfest, mutazioni, misurazioni di copertura, rendering HA, Swift tool o operazioni hardware. I nuovi assert sulla lingua, codici, metadati, invalidazione, foglio cataloghi e BlockTime sono scritti e non ancora attestati come passati. Il gate completo deve essere eseguito senza filtri con coverage 100% in tutte le metriche e nessuna esclusione. P2 hardware direzione/new unread, alterazione dello stato letto e autenticazione BlockTime restano aperti. Il candidato non è pronto per rilascio o prova reale.
+
+
+## Nota di versione successiva (1 gennaio 2027)
+
+Questo documento conserva i conteggi e le evidenze del candidato storico.
+Il delta successivo richiesto nel LAB parte dalla base
+`1fb16f1f3b55c830a9b1bcad2a1a479cb109a0ff` con source gate `8efb850`.
+Inventari, correzioni e stato delle verifiche correnti sono riportati nel
+[referto della revisione](REVIEW-FIX-20270101-REFERTO-CODEX.md).

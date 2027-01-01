@@ -37,6 +37,76 @@ class PollingTests(RealCorePanelTests):
         self.assertIsNot(self.entry.runtime_data.poller, failed)
         self.assertTrue(self.entry.runtime_data.active)
 
+    async def test_native_post_block_stops_setup_retry(self):
+        import time
+
+        await self.set_options(verified_send=True)
+        self.mock.mode = "blocked_login_post"
+        start = len(self.mock.calls)
+        started_at = time.monotonic()
+        await self.hass.config_entries.async_reload(self.entry.entry_id)
+        await self.hass.async_block_till_done()
+        calls = self.mock.calls[start:]
+        self.assertEqual(len([fields for path, fields in calls
+                              if path == "/login_sid.lua" and "response" in fields]), 1)
+        self.assertEqual(self.entry.state.value, "setup_error")
+        self.assertFalse(self.entry.options["verified_send"])
+        state = self.hass.data["vz_fritz_sms"]
+        self.assertGreaterEqual(state["poll_block_until"], started_at + 4)
+        self.assertTrue(state["login_confirmation_required"])
+        state["poll_block_until"] = time.monotonic() - 1
+        self.mock.mode = "normal"
+        calls = len(self.mock.calls)
+        await self.hass.config_entries.async_reload(self.entry.entry_id)
+        await self.hass.async_block_till_done()
+        self.assertEqual(self.entry.state.value, "setup_error")
+        self.assertEqual(len(self.mock.calls), calls)
+        self.assertEqual((self.mock.sends, self.mock.deletes), ([], []))
+
+        from tests.test_protocol import PASSWORD, SECRET
+        manager = self.hass.config_entries.flow
+        form = await manager.async_init("vz_fritz_sms", context={"source": "reconfigure", "entry_id": self.entry.entry_id})
+        form = await manager.async_configure(form["flow_id"], {"host": self.entry.data["host"], "certificate_sha256": self.entry.data["certificate_sha256"]})
+        result = await manager.async_configure(form["flow_id"], {"username": "synthetic", "password": PASSWORD, "token": SECRET})
+        self.assertEqual(result["reason"], "reconfigure_successful")
+        await self.hass.async_block_till_done()
+        self.assertEqual(self.entry.state.value, "loaded")
+        self.assertFalse(state.get("login_confirmation_required", False))
+        self.assertFalse(self.entry.options["verified_send"])
+        self.assertEqual((self.mock.sends, self.mock.deletes), ([], []))
+
+    async def test_foreground_post_block_prevents_automatic_login_after_deadline(self):
+        import time
+        from custom_components.vz_fritz_sms.router import RouterLoginBlockedError, RouterLoginConfirmationRequired
+
+        await self.set_options(poll_interval="15", verified_send=True)
+        runtime = self.entry.runtime_data
+        self.mock.mode = "blocked_login_post"
+        with self.assertRaises(RouterLoginBlockedError):
+            await runtime.read_journal()
+        state = self.hass.data["vz_fritz_sms"]
+        self.assertTrue(state["login_confirmation_required"])
+        self.assertFalse(runtime.notify_entities[-1].available)
+        state["poll_block_until"] = time.monotonic() - 1
+        self.mock.mode = "normal"
+        calls = len(self.mock.calls)
+        with self.assertRaises(RouterLoginConfirmationRequired):
+            await runtime.read_journal()
+        await runtime.poller.async_refresh()
+        self.assertEqual(runtime.poller.stop_reason, "block_time")
+        from custom_components.vz_fritz_sms.polling import JournalPoller
+        raced = JournalPoller(runtime, 15)
+        state["login_confirmation_required"] = False
+        async def concurrent_latch(**kwargs):
+            state["login_confirmation_required"] = True
+            raise RouterLoginConfirmationRequired("synthetic concurrent latch")
+        with patch.object(runtime.client, "poll_journal", side_effect=concurrent_latch):
+            await raced.async_refresh()
+        self.assertEqual(raced.stop_reason, "block_time")
+        self.assertTrue(state["login_confirmation_required"])
+        self.assertEqual(len(self.mock.calls), calls)
+        self.assertEqual((self.mock.sends, self.mock.deletes), ([], []))
+
     async def test_native_bounded_blocktime_with_polling_off_and_safe_recheck(self):
         import time
         self.assertIsNone(self.entry.runtime_data.poller)

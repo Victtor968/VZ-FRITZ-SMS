@@ -18,7 +18,7 @@ stabilisce il riferimento, anche dopo reload. Errori di rete causano backoff
 fino a quattro ore e una nuova baseline; autenticazione respinta o BlockTime
 arrestano l'osservazione con un warning fisso per arresto. Un BlockTime
 ricevuto durante una richiesta di accesso viene conservato nel processo;
-il setup dopo reload resta in attesa senza contattare il router prima della
+per un blocco GET o una risposta POST ambigua, il setup dopo reload resta in attesa senza contattare il router prima della
 scadenza e poi verifica una nuova challenge pubblica. Il prossimo controllo
 è differito fino a un massimo di 60 minuti per durate numeriche e 15 minuti
 per durate mancanti o malformate. Questi limiti regolano solo la rilettura
@@ -37,14 +37,36 @@ dai campi del messaggio e senza flag mutabili di lettura. L'orario dell'evento
 può essere visibile agli ascoltatori del bus e conservato nello storico
 Recorder. Il contenuto e le impronte non vengono esportati. Un riutilizzo
 UID con contenuto e timestamp identici è indistinguibile da un duplicato.
+### Politica di arresto del candidato LAB del 1 gennaio 2027
+
+L’arresto del polling per BlockTime, autenticazione o saturazione è definitivo
+per quella generazione del runtime. Un controllo manuale riuscito o la scadenza
+del timer non fa ripartire il poller. Dopo aver verificato la causa, ricaricare
+esplicitamente l’integrazione per ricreare la baseline. La diagnosi descrive
+l’arresto della generazione, anche quando il blocco temporaneo del router è
+terminato.
+
+Se il POST di autenticazione restituisce un unico SID zero valido e un
+BlockTime positivo esplicito, l'accesso non è confermato. Il processo mantiene
+un flag volatile di conferma richiesta, oltre alla scadenza BlockTime. Il setup
+richiede la riautenticazione e non tenta automaticamente nuove credenziali.
+Le richieste dei runtime automatici si fermano prima della challenge anche
+dopo la scadenza; Notify diventa non disponibile e il poller si arresta al
+successivo ciclo. Soltanto una verifica esplicita di accesso riuscita nel
+flusso di riautenticazione o riconfigurazione corrente (o una nuova
+configurazione senza altra entry) libera il flag. Resta necessario il GET con
+BlockTime 0 e challenge valida. Il flag è in memoria e non sopravvive al
+riavvio del processo Core. Questo è un comportamento prudenziale del LAB
+da verificare su mock e, separatamente, su hardware autorizzato; non certifica
+che la password sia errata.
+
 Non è una garanzia di avviso per ogni SMS, né certifica consegna o stato letto
 firmware. La capacità e gli effetti della lettura su FRITZ!Box richiedono
 collaudo hardware autorizzato. Esperimenti futuri sul 6850: ricevere un SMS
 nuovo senza leggerlo, confrontare status e direzione prima e dopo apertura nel
 pannello nativo e verificare se smsList modifica lo stato letto; inoltre
 verificare la risposta SID/BlockTime a credenziali errate, distinguendo il
-blocco temporaneo dalla revoca certa. Nessuna inferenza aggiuntiva di direzione
-o autenticazione è introdotta senza tali prove.
+blocco temporaneo dalla revoca certa. La classificazione prudenziale di un POST con SID zero e BlockTime positivo non permette di inferire la causa del rifiuto. Il comportamento fisico resta da verificare.
 
 ## English
 
@@ -56,7 +78,7 @@ The observation skips busy or queued I/O, yields after each read request,
 backs off after failures, and stops on auth, BlockTime or cache saturation.
 The total deadline is 45 seconds (30 read, 15 protected logout). HA system
 polling disable suspends observation. Reload establishes a new baseline;
-while a known BlockTime is active, setup defers its authentication check
+for a GET block or ambiguous POST response, while a known BlockTime is active, setup defers its authentication check
 without requesting the router. The next unauthenticated challenge check is
 deferred at most 60 minutes for numeric durations, 15 minutes for malformed
 or missing durations. Credentials are sent only after the router explicitly
@@ -65,3 +87,26 @@ expose bounded stop reason codes only. No SMS mutation, automatic send or
 delivery guarantee. Verify unread/new versus read direction, read side effects,
 router login log volume and invalid credentials with BlockTime on authorized
 hardware before enabling real observation.
+
+
+### Stop policy for the 1 January 2027 LAB candidate
+
+A poller stopped by BlockTime, authentication or cache saturation stays
+stopped for that runtime generation, even after a successful manual check or
+expiry of the known pause. Inspect the cause and explicitly reload the
+integration to establish a new baseline. A diagnostic stop reason describes
+the generation that stopped.
+
+When a credential POST returns a single valid zero SID with an explicit
+positive BlockTime, access is unconfirmed. The process records a volatile
+confirmation-required flag alongside the BlockTime deadline. Automatic setup
+requires reauthentication instead of repeating credential POSTs. Automatic
+runtime logins stop before fetching a challenge even after the deadline;
+Notify becomes unavailable and the poller stops at its next cycle. An
+explicit successful access check in the current reauthentication or
+reconfiguration flow, or a new configuration without another entry, clears
+the flag. A fresh GET with valid BlockTime 0 and PBKDF2 challenge remains
+required. The flag is in memory and does not survive a Core process restart.
+This precautionary LAB behavior requires mock and separate authorized hardware
+verification. The firmware response does not establish that the password is
+wrong.

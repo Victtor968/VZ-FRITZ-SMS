@@ -40,6 +40,21 @@ class ReservationPolicy(unittest.IsolatedAsyncioTestCase):
                                        reserve=self.budget.reserve, settle=self.budget.settle)
         self.assertEqual(caught.exception.reason, reason)
 
+    async def test_block_time_consumes_one_reserved_attempt(self):
+        from custom_components.vz_fritz_sms.router import RouterBlockTimeError
+
+        async def blocked(guard, authorize):
+            self.logins += 1
+            raise RouterBlockTimeError("synthetic block", "4")
+
+        self.client._login = blocked
+        await self.send("block_time")
+        self.assertEqual(self.logins, 1)
+        self.assertEqual((await self.budget.status())["attempt_id"], 1)
+        self.assertEqual((await self.budget.status())["last_outcome"], "not_started")
+        await self.send("quota")
+        self.assertEqual(self.logins, 1)
+
     async def test_cancelled_invalid_reservation_never_settles_another_id(self):
         entered, release = asyncio.Event(), asyncio.Event()
         await self.budget.reserve()  # ID 1 must survive a malformed bool result.

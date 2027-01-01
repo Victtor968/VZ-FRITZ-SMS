@@ -32,6 +32,14 @@ class RouterBlockTimeError(RouterError):
         self.seconds = min(int(block_time), 3600) if re.fullmatch(r"[1-9][0-9]{0,9}", block_time) else 900
 
 
+class RouterLoginBlockedError(RouterBlockTimeError):
+    """A credential POST returned zero SID and an explicit positive BlockTime."""
+
+
+class RouterLoginConfirmationRequired(RouterError):
+    """Automatic login suspended after an explicit blocked credential POST."""
+
+
 class JournalCapacityError(RouterError):
     """The journal is larger than the managed size: no partial snapshot is ever used."""
 
@@ -55,17 +63,18 @@ class RouterUnavailableError(RouterError):
 
 # Fixed local categories for translated diagnostics, never remote or user data.
 PreflightReason = Literal['other', 'connection', 'journal_full', 'journal_unavailable',
-                          'journal_unreadable', 'clock_hold', 'quota', 'quota_store', 'previous_changed']
+                          'journal_unreadable', 'clock_hold', 'quota', 'quota_store', 'previous_changed', 'session_margin', 'session_margin_reserved', 'reply_changed', 'block_time']
 PREFLIGHT_REASONS = frozenset({'other', 'connection', 'journal_full', 'journal_unavailable', 'journal_unreadable',
-                               'clock_hold', 'quota', 'quota_store', 'previous_changed'})
+                               'clock_hold', 'quota', 'quota_store', 'previous_changed', 'session_margin', 'session_margin_reserved', 'reply_changed', 'block_time'})
 
 
 class SendPreflightError(RouterError):
     """Safe diagnostic before any SMS mutation."""
 
-    def __init__(self, message: str, reason: PreflightReason = 'other') -> None:
+    def __init__(self, message: str, reason: PreflightReason = 'other', *, wait_seconds: int | None = None) -> None:
         super().__init__(message)
         self.reason = reason
+        self.wait_seconds = wait_seconds if type(wait_seconds) is int and 0 < wait_seconds <= 86400 else None
 
 
 # Conservative LAB threshold, not a firmware capacity guarantee.
@@ -83,7 +92,7 @@ async def _permit(guard, authorize=None, *, margin=0):
     remaining = await authorize() if authorize is not None else None
     guard()
     if remaining is not None and remaining <= margin:
-        raise SendPreflightError("Tempo insufficiente: aggiorna il registro e riconferma")
+        raise SendPreflightError("Tempo insufficiente: aggiorna il registro e riconferma", "session_margin")
 
 
 class RouterAuthError(RouterError):
@@ -315,6 +324,8 @@ class RouterClient:
         self._sid=None
         self.on_block_time = lambda seconds: None
         self.on_block_clear = lambda: None
+        self.on_login_blocked = lambda: None
+        self.before_login = lambda: None
         self._lock=lock if lock is not None else RouterIOLock()
 
     async def _request(self, method: str, name: str, *, data=None, params=None, xml=False):
@@ -357,6 +368,7 @@ class RouterClient:
     async def _login(self,guard=lambda:None,authorize=None,*,after_challenge=lambda:None):
         await _permit(guard, authorize)
         self._sid=None
+        self.before_login()
         tree=await self._request('GET','login_sid.lua',params={'version':'2'},xml=True)
         block_time = _block_time(tree, missing='')
         if block_time != '0':
@@ -373,6 +385,14 @@ class RouterClient:
         sid = tree.findtext('SID')
         block_time = _block_time(tree, missing='0')
         if block_time != '0':
+            if (sid == '0000000000000000' and re.fullmatch(r"[1-9][0-9]{0,9}", block_time)
+                    and len(tree.findall('SID')) == 1
+                    and sum(element.tag.rsplit('}', 1)[-1] == 'SID' for element in tree.iter()) == 1 and not len(tree.find('SID'))
+                    and not tree.find('SID').attrib):
+                error = RouterLoginBlockedError('Accesso non confermato con pausa di autenticazione', block_time)
+                self.on_block_time(error.seconds)
+                self.on_login_blocked()
+                raise error
             self._raise_block_time('Risposta di accesso non verificabile', block_time)
         if tree.tag != 'SessionInfo' or len(tree.findall('SID')) != 1:
             raise RouterError('Risposta di accesso non verificabile')
@@ -535,7 +555,10 @@ class RouterClient:
                 return value
             try:
                 await _permit(guard, authorize, margin=DELETE_MARGIN)
-                prior=await ledger.status()
+                try:
+                    prior=await ledger.status()
+                except RouterError:
+                    return result('store_unavailable')
                 if prior['generation']!=expected_generation or (expected_status is not None and prior!=expected_status):
                     return result('changed')
                 await self._login(guard, authorize)
@@ -611,7 +634,7 @@ class RouterClient:
             if expected_reply is not None:
                 uid, digest = expected_reply
                 if deletion_index(rows).get(uid) != digest:
-                    raise SendPreflightError("Messaggio di origine cambiato: nessun SMS inviato")
+                    raise SendPreflightError("Messaggio di origine cambiato: nessun SMS inviato", "reply_changed")
         except (SendPreflightError, RouterAuthError):
             raise
         except RouterUnavailableError:
@@ -709,12 +732,16 @@ class RouterClient:
                     if isinstance(err,RouterAuthError):
                         raise SendUncertainAuth('Esito non confermato; secondo fattore da verificare. Non reinviare') from None
                     raise SendUncertain('Esito SMS non confermato: controllare registro; nessun retry') from None
+                if isinstance(err, (RouterBlockTimeError, RouterLoginConfirmationRequired)):
+                    err = SendPreflightError("Router temporaneamente blocca gli accessi", "block_time")
                 if isinstance(err, SendPreflightError):
+                    if err.reason == "session_margin":
+                        err = SendPreflightError(str(err), "session_margin_reserved")
                     recheck_preflight=True
                     # Native options map failures to generic translated outcomes.
                     # Only fixed local diagnostics, never the SMS or router response.
-                    _LOGGER.warning("SMS send preflight rejected (%s)", err.reason)
-                    raise
+                    _LOGGER.warning("SMS send preflight rejected (%s)", err.reason if isinstance(err.reason, str) and err.reason in PREFLIGHT_REASONS else "other")
+                    raise err from None
                 if isinstance(err,RouterAuthError): raise
                 if isinstance(err,RouterUnavailableError):
                     raise SendPreflightError('Invio non iniziato: router non raggiungibile o certificato non verificato', 'connection') from None

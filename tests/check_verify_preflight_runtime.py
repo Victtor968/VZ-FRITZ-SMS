@@ -1,5 +1,7 @@
 """LAB only. Real Core options flow, translations, service and WebSocket; synthetic TLS router."""
 import asyncio
+import re
+import json
 from pathlib import Path
 import shutil
 import tempfile
@@ -117,6 +119,31 @@ async def exercise(hass, session, entry, router, state):
                        "abort.journal_capacity_exceeded", "abort.manual_not_started_quota"):
             assert loaded["component.vz_fritz_sms.options." + suffix], (language, suffix)
 
+    # Exercise every native catalog entry through Core's real loader.
+    from tests.check_native_i18n import flatten
+    catalogs = {language: json.loads(Path(
+        f"custom_components/vz_fritz_sms/translations/{language}.json").read_text())
+        for language in ("en", "it")}
+    for category in catalogs["en"]:
+        for language in ("en", "it", "de"):
+            catalog = catalogs["it" if language == "it" else "en"]
+            expected = flatten(catalog[category])
+            full = flatten(catalog)
+            loaded = await async_get_translations(hass, language, category, ["vz_fritz_sms"])
+            for suffix, value in expected.items():
+                key = f"component.vz_fritz_sms.{category}.{suffix}"
+                assert key in loaded and loaded[key], (language, key)
+                value = re.sub(r"%key:component::vz_fritz_sms::([^%]+)%",
+                               lambda match: full[match[1].replace("::", ".")], value)
+                assert loaded[key] == value, (language, key)
+    for language in ("en", "it"):
+        loaded = await async_get_translations(hass, language, "options", ["vz_fritz_sms"])
+        sentence = "Esito precedente incerto." if language == "it" else "Previous outcome uncertain."
+        for step in ("verify", "manual_confirm", "delete_confirm"):
+            prefix = f"component.vz_fritz_sms.options.step.{step}"
+            assert loaded[prefix + "_uncertain.description"].startswith(sentence)
+            assert not loaded[prefix + ".description"].startswith(sentence)
+
     # Custom integration native catalogs and unsupported-language English fallback.
     for category, suffix in (
         ("services", "delivery_status.name"),
@@ -233,6 +260,7 @@ async def exercise(hass, session, entry, router, state):
     router.rows = [row(1)]
     elapse()
     form = await step("verify")
+    assert form["step_id"] == "verify_uncertain", form
     assert form["description_placeholders"]["previous"] == "⚠", form
     result = await submit(form)
     assert result["type"] == "create_entry", result

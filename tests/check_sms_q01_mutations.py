@@ -105,7 +105,21 @@ def main():
     )
     if not args.offline_import_only:
         polling = importlib.import_module(package_name + ".polling")
+        panel = importlib.import_module(package_name + ".panel_api")
+        config_flow = importlib.import_module(package_name + ".config_flow")
         additional += (
+            (config_flow, None, "not_started_key",
+             'f"{prefix}_{err.reason}"',
+             '(f"{prefix}_reply_changed" if err.reason == "block_time" else f"{prefix}_block_time" if err.reason == "reply_changed" else f"{prefix}_{err.reason}")',
+             "tests.test_verification_intent.VerifyFlow.test_native_reason_keys_are_distinct"),
+            (panel, "PanelController", "confirm_send",
+             "err.reason if isinstance(err.reason, str) and err.reason in PREFLIGHT_REASONS else 'other'",
+             "err.reason", "tests.test_panel_session.PanelSessionTests.test_preflight_reason_whitelist"),
+            (panel, None, "public_row", "'controlsReplaced': sanitized", "'controlsReplaced': False",
+             "tests.test_panel_session.PanelSessionTests.test_explicit_ledger_unavailable_and_normalization"),
+            (router, "RouterClient", "_login", "        after_challenge()",
+             "        self.on_block_clear()\n        after_challenge()",
+             "tests.test_polling_q02.PollingTests.test_blocktime_ambiguous_never_sends_credentials_or_clears_pause"),
             (router, "RouterClient", "_login", "block_time = _block_time(tree, missing='')",
              "block_time = _block_time(tree, missing='0')", "tests.test_polling_q02.PollingTests.test_native_bounded_blocktime_with_polling_off_and_safe_recheck"),
             (router, "RouterClient", "_login", "block_time = _block_time(tree, missing='')",
@@ -125,13 +139,14 @@ def main():
         # original error classes). The candidate files are never altered.
         namespace = vars(module).copy()
         exec(compile(source.replace(before, after), module.__file__, "exec"), namespace)
-        replacement = inspect.unwrap(getattr(namespace[cls], method))
+        owner = getattr(module, cls) if cls else module
+        replacement = inspect.unwrap(getattr(namespace[cls], method) if cls else namespace[method])
         mutant = types.FunctionType(replacement.__code__, vars(module), method,
                                     replacement.__defaults__, replacement.__closure__)
         mutant.__kwdefaults__ = replacement.__kwdefaults__
-        if hasattr(getattr(getattr(module, cls), method), "__wrapped__"):
+        if hasattr(getattr(owner, method), "__wrapped__"):
             mutant = budget._serialized(mutant)
-        with patch.object(getattr(module, cls), method, mutant):
+        with patch.object(owner, method, mutant):
             result = run_tests(selected, boot_override)
         if not result.failures or result.errors or result.skipped:
             raise SystemExit("Mutation did not cause an assertion failure: " + before)

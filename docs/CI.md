@@ -1,6 +1,6 @@
 # GitHub Actions: accettazione automatica
 
-Il gate storico della stabile e il successivo gate RC1 sono documentati sotto. Per 0.5.2-dev.0 il gate integrato è ancora pendente; Dot eseguirà Core, browser e Hassfest in LAB.
+Il gate storico della stabile e il successivo gate RC1 sono documentati sotto. Per il baseline integrato 8efb850, Dot ha comunicato il run 53128898199 con tre job verdi (ARM64, Ubuntu e macOS); i log non sono stati riletti in questo incarico senza rete. Per la revisione LAB del 1 gennaio 2027 il nuovo gate resta da eseguire integralmente da Dot (Core, browser, Hassfest e mutazioni). Vedi il [referto corrente](REVIEW-FIX-20270101-REFERTO-CODEX.md).
 
 Il workflow [Acceptance CI](../.github/workflows/acceptance.yml) esegue i test già presenti a ogni push su qualsiasi ramo, pull request verso main, e su richiesta manuale. Usa soltanto runner standard GitHub per repository pubblici; non usa credenziali del router, API a pagamento, cache persistenti o artifact storage. Se il repository diventa privato, i job non partono. Il codice della release 0.5.0 e il suo tag restano invariati.
 

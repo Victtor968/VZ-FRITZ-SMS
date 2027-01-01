@@ -24,4 +24,4 @@ Development quota v3 conservatively waits 24 hours after migration, host reboot 
 
 For removal disable polling and mutating capabilities, wait for operations to finish, remove the integration entry in Devices & services, remove its component folder or uninstall in HACS, restart and reload the browser. Remove any optional demo package and automations. Retain the quota and deletion files under `.storage` together with their markers and journals. Removing the integration does not erase the router journal.
 
-[Historical verified ZIP installation (Italian)](../INSTALL-GITHUB.md#collaudo-eseguito-da-repository-pubblico-il-1-gennaio-2027--pass) · [Detailed quota rollback](../ROLLBACK-QUOTA-SMS.md)
+[Historical verified ZIP installation (Italian)](../INSTALL-GITHUB.md#collaudo-eseguito-da-repository-pubblico-il-1-gennaio-2027--pass) · [Detailed quota rollback (English)](../ROLLBACK-QUOTA-SMS.md#english) · [Polling stop policy (English)](../POLLING-SMS-Q02.md#stop-policy-for-the-1-january-2027-lab-candidate)

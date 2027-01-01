@@ -49,3 +49,47 @@ resta soggetta al testimone.
 Serve un testimone indipendente dal backup
 per una soluzione completa. Resta obbligatoria la procedura di attesa prudenziale
 di almeno 24 ore in caso di ripristino con storico incerto.
+
+
+## English
+
+SQLite schema v3 supports the Cautious (default) profile, with a minimum
+60-second interval, five attempts per rolling hour and 20 per rolling 24-hour
+window, and the Home automation profile, with 60 seconds, 12 and 30 respectively.
+Every durable reservation counts, including operations that never start and
+uncertain outcomes. Profile changes, configuration changes and reloads preserve
+the ledger. An unknown profile or invalid ledger blocks sending. Quota does
+not certify delivery or prevent SIM charges.
+
+### Upgrade and recovery
+
+1. Disable polling, sending, manual sending and deletion. Wait for in-flight
+   operations. Disabling sending revokes verification. Re-enabling requires a
+   new explicitly approved test SMS with possible SIM charges.
+2. With writes stopped, back up and verify Home Assistant, the entire component,
+   both quota and deletion ledgers, initialization markers and SQLite journals.
+   Preserve the current ledger and latest possible attempt. Do not copy
+   SQLite files while writes are in progress.
+3. Migrating a pre-existing v0/v1/v2 ledger preserves IDs and outcomes and
+   imposes 24 hours of monotonic quarantine, even if the old ledger is empty.
+   Host reboot or clock discontinuity also requires 24 hours. An ongoing hold
+   on the same boot preserves its monotonic deadline across wall-clock
+   correction, while a new boot or monotonic regression restarts the hold.
+   Reload with verified continuity preserves the deadline. A verified fresh
+   ledger can send immediately.
+4. Old v1/v2 code rejects the newer v3 ledger. Never delete or recreate the
+   database or marker, edit schema versions or restore an older ledger to
+   bypass safeguards. The volatile shared process witness detects incoherent
+   hot restoration or external writes; a complete restoration followed by a
+   Core process restart can be indistinguishable from normal persisted state.
+5. For code or data rollback, keep sending disabled and wait at least 24
+   hours without sending if recent history is uncertain. Check the
+   authoritative router journal before considering re-enabling, especially
+   after uncertain outcomes. Never resend automatically. Deleted router SMS
+   cannot be recovered from a Home Assistant backup.
+
+Keep the historical LAB evidence above distinct from the current v3 behavior
+and from physical router verification. Manual read access does not require the
+quota wait. The panel reports the known clock hold in minutes and the
+detected rate-limit minimum remaining wait in seconds when available. Refresh
+after the wait and check all quota windows before authorizing a new attempt.

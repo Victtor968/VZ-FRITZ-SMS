@@ -138,7 +138,7 @@ function registerText(value,t,locale) {
 const registerStates = Object.freeze(Object.assign(Object.create(null),{
   none:'status_none',router_accepted:'status_accepted',confirmed:'status_confirmed',
   uncertain:'status_uncertain',partial:'status_partial',not_started:'status_not_started',
-  unavailable:'status_unavailable',changed:'status_changed'
+  unavailable:'status_unavailable',store_unavailable:'status_store_unavailable',changed:'status_changed'
 }));
 function uncertainRegister(value) {
   if (!value) return false;
@@ -1013,12 +1013,18 @@ export class VzSmsPanel extends HTMLElement {
           ['auth','preflight_auth'], ['journal_full','preflight_journal_full'], ['journal_unavailable','preflight_journal_unavailable'],
           ['journal_unreadable','preflight_journal_unreadable'], ['connection','preflight_connection'],
           ['quota','preflight_quota'], ['quota_store','preflight_quota_store'],
-          ['clock_hold','preflight_clock_hold'], ['previous_changed','preflight_previous_changed']
+          ['clock_hold','preflight_clock_hold'], ['previous_changed','preflight_previous_changed'],
+          ['session_margin','preflight_session_margin'], ['session_margin_reserved','preflight_session_margin_reserved'],
+          ['reply_changed','preflight_reply_changed'], ['block_time','preflight_block_time']
         ]);
         const failureKey = status === 'not_started'
           ? (reasons.get(result.reason) ?? 'not_started')
           : 'negative_result';
-        this._tell('operation_failed',report ? details : failureKey,'warning');
+        const waitSeconds = Number.isSafeInteger(result?.waitSeconds) && result.waitSeconds > 0 && result.waitSeconds <= 86400 ? result.waitSeconds : null;
+        const failureDetail = failureKey === 'preflight_quota'
+          ? () => this._t('preflight_quota',{wait_seconds:waitSeconds !== null ? this._number(waitSeconds) : '—'})
+          : failureKey;
+        this._tell('operation_failed',report ? details : failureDetail,'warning');
       }
     } catch (_) {
       if (!this._current(p)) return;

@@ -14,6 +14,9 @@ class ManagementMock(DeleteMock):
         self.records=[dict(row(10),sender="+39000000001"),dict(row(11,"outgoing"),receiver=TARGET),row(12)]
     async def handle(self,request):
         d=dict(await request.post()) if request.method=="POST" else dict(request.query)
+        if request.path=="/login_sid.lua" and request.method=="POST" and self.mode=="blocked_login_post":
+            self.calls.append((request.path,d.copy()))
+            return web.Response(text="<SessionInfo><SID>0000000000000000</SID><BlockTime>4</BlockTime></SessionInfo>")
         if request.path=="/data.lua" and d.get("page")=="smsList" and self.mode=="malformed_poll":
             self.calls.append((request.path,d.copy()))
             return web.json_response({"data": {}})
@@ -120,6 +123,12 @@ async def main():
             stale=await menu("management","delete_select")
           assert stale['type']=='abort' and stale['reason']=='configuration_changed' and mock.deletes==[11,12]
           print("DELETE_SNAPSHOT_OUTCOME_INTERLEAVING_BLOCKED PASS")
+          f=await menu("management","delete_select")
+          opts=choices(f,"selection")
+          f=await form(f,{"selection":[opts[0]["value"]]})
+          assert f["step_id"]=="delete_confirm_uncertain"
+          f=await form(f,{"confirm":False,"review":preview(f)})
+          assert f["step_id"]=="delete_confirm_uncertain" and mock.deletes==[11,12]
           f=await menu("management","compose");f=await form(f,{"recipient":"+39000000002","message":"Synthetic new SMS"});assert f["step_id"]=="manual_confirm" and len(mock.sends)==1
           try:await form(f,{"confirm":"false","review":preview(f)});raise AssertionError("string confirmation accepted")
           except InvalidData:pass
@@ -145,6 +154,15 @@ async def main():
           f=await form(f,{"confirm":True,"review":preview(f)});assert f["type"]=="abort" and mock.sends[-1]==("+39000000001","Synthetic answer") and len(mock.sends)==3
           assert all(not hass.services.has_service("vz_fritz_sms",n) for n in ("delete","delete_sms","send_manual","read_journal"))
           print("REPLY_EXACT_SENDER_AND_NO_NEW_SERVICES PASS")
+          now+=61
+          budget=entry.runtime_data.budget
+          ident=await budget.reserve()
+          await budget.settle(ident,"uncertain")
+          f=await menu("management","compose")
+          f=await form(f,{"recipient":"+39000000002","message":"Synthetic new SMS"})
+          assert f["step_id"]=="manual_confirm_uncertain"
+          f=await form(f,{"confirm":False,"review":preview(f)})
+          assert f["step_id"]=="manual_confirm_uncertain" and len(mock.sends)==3
           # A reconfiguration form opened before an option mutation must not overwrite it.
           stale=await hass.config_entries.flow.async_init('vz_fritz_sms',context={'source':'reconfigure','entry_id':entry.entry_id})
           assert stale['step_id']=='reconfigure'

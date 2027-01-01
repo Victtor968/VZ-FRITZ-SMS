@@ -55,7 +55,7 @@
       "message": "Invio non iniziato: attesa prudenziale dopo variazione dell’orologio, riavvio o migrazione (fino a 24 ore)."
     },
     "notify_quota": {
-      "message": "Invio non iniziato: quota raggiunta. Attendi almeno un minuto e la scadenza delle finestre mobili di un’ora e 24 ore."
+      "message": "Invio non iniziato: quota raggiunta. Nessun nuovo tentativo prenotato. Tra prenotazioni deve trascorrere almeno un minuto e valgono le finestre mobili di un’ora e 24 ore. Attesa minima residua per il limite rilevato (secondi, — se ignota): {wait_seconds}."
     },
     "notify_quota_store": {
       "message": "Invio non iniziato: il registro locale della quota non è disponibile o non è valido."
@@ -68,6 +68,21 @@
     },
     "notify_uncertain_auth": {
       "message": "Esito non confermato. Controlla il registro, completa la riautenticazione e non reinviare automaticamente."
+    },
+    "notify_session_margin": {
+      "message": "Invio non iniziato: tempo residuo della sessione insufficiente. Aggiorna e riconferma. Nessun tentativo prenotato nella quota."
+    },
+    "notify_session_margin_reserved": {
+      "message": "Invio non iniziato: tempo residuo della sessione insufficiente. Aggiorna e riconferma. Un tentativo prenotato conta nella quota."
+    },
+    "notify_reply_changed": {
+      "message": "Invio non iniziato: il messaggio di origine è cambiato. Aggiorna e ricontrolla. Un tentativo prenotato conta nella quota."
+    },
+    "notify_block_time": {
+      "message": "Invio non iniziato: il router ha richiesto una pausa di autenticazione. Un tentativo prenotato conta nella quota. Se l’accesso non è stato confermato, completa la riautenticazione manuale dopo lo sblocco."
+    },
+    "login_blocked": {
+      "message": "Accesso non confermato e pausa richiesta dal router. Attendi lo sblocco e verifica le credenziali con la riautenticazione manuale."
     }
   },
   "config": {
@@ -99,7 +114,7 @@
       },
       "features": {
         "title": "3 · Cosa vuoi abilitare?",
-        "description": "Puoi abilitare lettura e invio separatamente. La lettura è manuale e riservata agli amministratori; l’invio va a un destinatario fisso e può comportare costi secondo il piano SIM. Puoi cambiare queste opzioni in seguito. Per usare Notify serve prima un test manuale autorizzato.",
+        "description": "Puoi abilitare lettura e invio separatamente. La lettura manuale del registro è riservata agli amministratori. Il polling opzionale può osservare i messaggi in arrivo; l’invio va a un destinatario fisso e può comportare costi secondo il piano SIM. Puoi cambiare queste opzioni in seguito. Per usare Notify serve prima un test manuale autorizzato.",
         "data": {
           "enable_read": "Leggi registro SMS",
           "enable_send": "Consenti invio SMS"
@@ -124,7 +139,7 @@
     },
     "abort": {
       "already_configured": "È consentito un solo router SMS. Usa Riconfigura.",
-      "reconfigure_successful": "Accesso al router aggiornato.",
+      "reconfigure_successful": "Accesso al router aggiornato. Verifica invio, invio manuale e cancellazione sono stati azzerati.",
       "reauth_successful": "Accesso aggiornato. Invio manuale e cancellazione disattivati. Verifica nuovamente l’invio; riabilita separatamente solo le funzioni desiderate.",
       "configuration_changed": "Configurazione modificata nel frattempo. Riapri la configurazione."
     }
@@ -250,6 +265,29 @@
           "review": "Testo da inviare · anteprima",
           "confirm": "Ho verificato l'esito precedente e autorizzo un solo SMS a questo numero"
         }
+      },
+      "verify_uncertain": {
+        "title": "Verifica invio SMS",
+        "description": "Esito precedente incerto. Controlla il registro SMS prima di autorizzare una nuova operazione. Evita di ripetere l’operazione precedente finché non ne hai verificato l’esito. Destinatario: {recipient}. SMS di prova: VZ FRITZ SMS: test autorizzato. Può comportare costi SIM. Esito precedente: {previous}. — nessun tentativo; × non iniziato; ⚠ almeno un tentativo conservato ha esito incerto: controlla il registro prima di autorizzare un nuovo invio; ✓ accettato dal router: verifica la consegna. Confermando autorizzi un solo nuovo invio, dopo aver verificato eventuali tentativi precedenti.",
+        "data": {
+          "confirm": "Ho verificato gli eventuali tentativi precedenti e autorizzo un solo SMS"
+        }
+      },
+      "manual_confirm_uncertain": {
+        "title": "Conferma invio SMS",
+        "description": "Esito precedente incerto. Controlla il registro SMS prima di autorizzare una nuova operazione. Evita di ripetere l’operazione precedente finché non ne hai verificato l’esito. Destinatario: {recipient}. Esito precedente: {previous}. — nessun tentativo; × non iniziato; ⚠ almeno un tentativo conservato ha esito incerto: controlla il registro prima di autorizzare un nuovo invio; ✓ accettato dal router: verifica la consegna. Un solo invio, eventuali costi SIM. Se modifichi l’anteprima la conferma viene bloccata.",
+        "data": {
+          "review": "Testo da inviare · anteprima",
+          "confirm": "Ho verificato l'esito precedente e autorizzo un solo SMS a questo numero"
+        }
+      },
+      "delete_confirm_uncertain": {
+        "title": "Conferma eliminazione definitiva",
+        "description": "Esito precedente incerto. Controlla il registro SMS prima di autorizzare una nuova operazione. Evita di ripetere l’operazione precedente finché non ne hai verificato l’esito. Eliminerai {count} SMS dal router. Non sarà possibile recuperarli. Esito precedente: {previous}. — nessun tentativo; ✓ cancellazione verificata; ⚠ esito incerto; ◐ cancellazione parziale; ↻ registro cambiato; × operazione interrotta. Verificati: {confirmed}; incerti: {uncertain}; non tentati: {remaining}. Controlla il registro e l’anteprima. Se modifichi l’anteprima la conferma viene bloccata. Legenda: ↓ ricevuto, ↑ inviato, ? direzione non verificata; ← mittente, → destinatario, # numero, ∅ vuoto.",
+        "data": {
+          "review": "Messaggi selezionati · anteprima",
+          "confirm": "Ho controllato il registro e confermo l'eliminazione definitiva dei soli messaggi selezionati"
+        }
       }
     },
     "error": {
@@ -268,11 +306,15 @@
       "test_not_started_journal_unavailable": "Test non iniziato: nessun SMS inviato. Il router non ha fornito il registro SMS. Chiudi e riapri la verifica.",
       "test_not_started_journal_unreadable": "Test non iniziato: nessun SMS inviato. Il formato del registro SMS non è riconosciuto.",
       "test_not_started_clock_hold": "Test non iniziato: nessun SMS inviato. Attesa prudenziale dopo variazione dell’orologio, riavvio o migrazione (fino a 24 ore).",
-      "test_not_started_quota": "Invio non iniziato: quota raggiunta. Attendi almeno un minuto e la scadenza delle finestre mobili di un’ora e 24 ore. Nessun SMS inviato.",
+      "test_not_started_quota": "Invio non iniziato: quota raggiunta. Nessun nuovo tentativo prenotato. Tra prenotazioni deve trascorrere almeno un minuto e valgono le finestre mobili di un’ora e 24 ore. Nessun SMS inviato. Attesa minima residua per il limite rilevato (secondi, — se ignota): {wait_seconds}.",
       "test_not_started_quota_store": "Test non iniziato: nessun SMS inviato. Il registro locale della quota non è disponibile o non è valido.",
       "test_not_started_previous_changed": "Test non iniziato: nessun SMS inviato. L’esito precedente è cambiato: riapri la verifica e ricontrollalo.",
       "invalid_quota_profile": "Seleziona un profilo quota valido.",
-      "invalid_poll_interval": "Seleziona un intervallo valido e abilita la lettura per attivare il polling."
+      "invalid_poll_interval": "Seleziona un intervallo valido e abilita la lettura per attivare il polling.",
+      "test_not_started_session_margin": "Invio non iniziato: tempo residuo della sessione insufficiente. Aggiorna e riconferma. Nessun tentativo prenotato nella quota.",
+      "test_not_started_session_margin_reserved": "Invio non iniziato: tempo residuo della sessione insufficiente. Aggiorna e riconferma. Un tentativo prenotato conta nella quota.",
+      "test_not_started_reply_changed": "Invio non iniziato: il messaggio di origine è cambiato. Aggiorna e ricontrolla. Un tentativo prenotato conta nella quota.",
+      "test_not_started_block_time": "Invio non iniziato: il router ha richiesto una pausa di autenticazione. Un tentativo prenotato conta nella quota. Se l’accesso non è stato confermato, completa la riautenticazione manuale dopo lo sblocco."
     },
     "abort": {
       "journal_closed": "Registro chiuso, nessun testo salvato.",
@@ -300,7 +342,7 @@
       "manual_not_started_journal_unavailable": "Invio non iniziato: il router non ha fornito il registro SMS.",
       "manual_not_started_journal_unreadable": "Invio non iniziato: il formato del registro SMS non è riconosciuto.",
       "manual_not_started_clock_hold": "Invio non iniziato: attesa prudenziale dopo variazione dell’orologio, riavvio o migrazione (fino a 24 ore).",
-      "manual_not_started_quota": "Invio non iniziato: quota raggiunta. Attendi almeno un minuto e la scadenza delle finestre mobili di un’ora e 24 ore.",
+      "manual_not_started_quota": "Invio non iniziato: quota raggiunta. Nessun nuovo tentativo prenotato. Tra prenotazioni deve trascorrere almeno un minuto e valgono le finestre mobili di un’ora e 24 ore. Attesa minima residua per il limite rilevato (secondi, — se ignota): {wait_seconds}.",
       "manual_not_started_quota_store": "Invio non iniziato: il registro locale della quota non è disponibile o non è valido.",
       "manual_not_started_previous_changed": "Invio non iniziato: l’esito precedente è cambiato. Riapri e ricontrollalo.",
       "delete_status_none": "Nessun tentativo di cancellazione precedente.",
@@ -310,7 +352,12 @@
       "delete_status_changed": "Registro cambiato. Verificati: {confirmed}. Incerti: {uncertain}. Non tentati: {remaining}.",
       "delete_status_unavailable": "Operazione interrotta. Verificati: {confirmed}. Incerti: {uncertain}. Non tentati: {remaining}.",
       "delete_status_store_error": "Registro esiti non disponibile. Cancellazione bloccata; verifica la disponibilità e integrità del registro locale.",
-      "delete_result_partial": "Cancellazione parziale. Verificati: {confirmed}. Incerti: {uncertain}. Non tentati: {remaining}."
+      "delete_result_partial": "Cancellazione parziale. Verificati: {confirmed}. Incerti: {uncertain}. Non tentati: {remaining}.",
+      "manual_not_started_session_margin": "Invio non iniziato: tempo residuo della sessione insufficiente. Aggiorna e riconferma. Nessun tentativo prenotato nella quota.",
+      "manual_not_started_session_margin_reserved": "Invio non iniziato: tempo residuo della sessione insufficiente. Aggiorna e riconferma. Un tentativo prenotato conta nella quota.",
+      "manual_not_started_reply_changed": "Invio non iniziato: il messaggio di origine è cambiato. Aggiorna e ricontrolla. Un tentativo prenotato conta nella quota.",
+      "manual_not_started_block_time": "Invio non iniziato: il router ha richiesto una pausa di autenticazione. Un tentativo prenotato conta nella quota. Se l’accesso non è stato confermato, completa la riautenticazione manuale dopo lo sblocco.",
+      "delete_result_store_unavailable": "Registro degli esiti non disponibile. Eliminati e verificati: {confirmed}. Incerti: {uncertain}. Non tentati: {remaining}. Controlla il registro locale prima di riprovare."
     }
   },
   "selector": {
