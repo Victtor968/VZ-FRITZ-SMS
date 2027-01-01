@@ -1,0 +1,29 @@
+# GitHub Actions: accettazione automatica
+
+Il workflow [Acceptance CI](../.github/workflows/acceptance.yml) esegue i test già presenti a ogni push e pull request verso main, e su richiesta manuale. Usa soltanto runner standard GitHub per repository pubblici; non usa credenziali del router, API a pagamento, cache persistenti o artifact storage. Se il repository diventa privato, i job non partono. Il codice della release 0.5.0 e il suo tag restano invariati.
+
+- Python + Core: runner ARM64 Ubuntu 24.04, immagine Core 2026.12.4 fissata al digest originale, container privo di rete e sorgente in sola lettura. Inventario completo Python e tutti e sette i runtime Core; fallisce con test mancanti, skip, esclusioni o copertura inferiore al 100%.
+- JavaScript: Ubuntu 24.04 x64, Node 25.5.0, lockfile npm e Chromium Playwright 1.63.0; frontend effettivo strumentato, adapter sintetico. Inventario completo e 100% richiesto separatamente per istruzioni, funzioni, rami e linee. Nessuna prova fisica iPhone in CI.
+- Azioni ufficiali fissate a commit, token con sola lettura e nessun secret del progetto; risultati pubblici nei log e nei riepiloghi dei job.
+
+## Prima esecuzione indipendente
+
+Data: 1 gennaio 2027. Commit CI `ac37e57f8e007a3cbbd3368e58fbcdf87bd7ef6e`. [Run 53107742229](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/runs/53107742229).
+
+| Verifica | Risultato osservato |
+|---|---|
+| Python | 309/309, zero skip o expected failure |
+| Runtime Core | 7/7 |
+| Python coverage | 1988/1988 istruzioni, 666/666 rami; zero esclusioni; **100%** |
+| JavaScript funzionale | 97/98, un fallimento |
+| JavaScript coverage | 1118/1119 istruzioni, 880/881 rami, 143/143 funzioni, 793/794 linee; nessuna esclusione |
+
+### Finding CI-01 — compatibilità layout a 320 × 568
+
+Il test `compact cancellation at mobile width, dismiss restores focus and preserves selection` non supera il limite geometrico già presente nel gate LAB: barra di selezione 67,53125 px contro massimo 65 px. Notifica 50 px, prima riga entro 557,421875 px, larghezza pagina 320 px, dimensioni dei pulsanti osservate almeno 44 px. La prova critica successiva di chiusura notifica non è stata completata nello stesso scenario a causa del fallimento dell'assert; il run non dimostra tale comportamento su Linux.
+
+Non si tratta di un errore di invio/cancellazione o di un collaudo fisico fallito. Su macOS LAB lo scenario aveva superato il limite; la differenza di ambiente/rendering è una pista da verificare, non una causa dimostrata.
+
+**Gate JavaScript Linux: NON SUPERATO.** Nessun test eliminato, rilassato, ignorato o sostituito per ottenere il verde. La correzione della compatibilità grafica richiederà una proposta separata dal tag 0.5.0, con verifica visuale ripetuta e nuovo collaudo. Il badge riporta lo stato reale, anche in caso di fallimento.
+
+Il primo gate LAB e il collaudo reale restano evidenze distinte. Vedi [rapporto LAB](RAPPORTO-LAB.md) e [installazione da GitHub](INSTALL-GITHUB.md).
