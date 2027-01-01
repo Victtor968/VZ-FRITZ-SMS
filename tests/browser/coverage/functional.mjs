@@ -99,7 +99,7 @@ await test('civil timestamp DST gap is rejected in Europe Rome but valid in UTC'
       const zero=JSON.parse(fs.readFileSync(path.join(dir,'coverage-zero.json')));
       assert.deepEqual(Object.keys(cov).sort(),Object.keys(zero).sort());
       for(const name of Object.keys(zero)){
-        for(const map of ['statementMap','fnMap','branchMap'])assert.deepEqual(cov[name][map],zero[name][map]);
+        for(const map of ['statementMap','fnMap','branchMap'])assert.deepEqual(JSON.parse(JSON.stringify(cov[name][map])),zero[name][map]);
       }
       timezoneCoverage.push(cov);
     }finally{await c.close()}
