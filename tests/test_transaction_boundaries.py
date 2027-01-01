@@ -75,7 +75,7 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         from unittest.mock import AsyncMock, patch
         from xml.etree import ElementTree as ET
         from tests.test_protocol import CH, SID
-        initial=ET.fromstring(f'<SessionInfo><Challenge>{CH}</Challenge></SessionInfo>')
+        initial=ET.fromstring(f'<SessionInfo><Challenge>{CH}</Challenge><BlockTime>0</BlockTime></SessionInfo>')
         for xml in ('','<SID>bad</SID>', '<SID>0000000000000000</SID><BlockTime>4</BlockTime>',
                     '<SID>0000000000000000</SID><SID>other</SID>', f'<SID>{SID}</SID>'):
             login=ET.fromstring(f'<SessionInfo>{xml}</SessionInfo>')

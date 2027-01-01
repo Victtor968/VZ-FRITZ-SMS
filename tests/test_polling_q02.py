@@ -37,6 +37,36 @@ class PollingTests(RealCorePanelTests):
         self.assertIsNot(self.entry.runtime_data.poller, failed)
         self.assertTrue(self.entry.runtime_data.active)
 
+    async def test_native_bounded_blocktime_with_polling_off_and_safe_recheck(self):
+        import time
+        self.assertIsNone(self.entry.runtime_data.poller)
+        state = self.hass.data["vz_fritz_sms"]
+        for mode, seconds in (("malformed_block", 900), ("huge_block", 3600), ("missing_block", 900)):
+            self.mock.mode = mode
+            start = len(self.mock.calls)
+            with self.assertRaises(RouterBlockTimeError):
+                await self.entry.runtime_data.client.check()
+            self.assertEqual(self.mock.calls[start:], [("/login_sid.lua", {"version": "2"})])
+            self.assertGreater(state["poll_block_until"] - time.monotonic(), seconds - 3)
+            self.assertLessEqual(state["poll_block_until"] - time.monotonic(), seconds)
+            start = len(self.mock.calls)
+            await self.hass.config_entries.async_reload(self.entry.entry_id)
+            self.assertEqual(len(self.mock.calls), start)
+            self.assertEqual(self.entry.state.value, "setup_retry")
+            # Simulate the recheck deadline passing; router still withholds clearance.
+            state["poll_block_until"] = time.monotonic() - 1
+            await self.hass.config_entries.async_reload(self.entry.entry_id)
+            self.assertEqual(self.mock.calls[start:], [("/login_sid.lua", {"version": "2"})])
+            self.assertEqual(self.entry.state.value, "setup_retry")
+            self.assertGreater(state["poll_block_until"], time.monotonic())
+            # Only a fresh explicit zero on a valid challenge permits authentication.
+            self.mock.mode = "normal"
+            state["poll_block_until"] = time.monotonic() - 1
+            await self.hass.config_entries.async_reload(self.entry.entry_id)
+            self.assertEqual(self.entry.state.value, "loaded")
+            self.assertIsNone(self.entry.runtime_data.poller)
+            self.assertEqual((self.mock.sends, self.mock.deletes), ([], []))
+
     async def test_native_polling_baseline_dedup_reload_and_lock(self):
         self.assertIsNone(self.entry.runtime_data.poller)
         await self.set_options(poll_interval="30")

@@ -19,8 +19,12 @@ fino a quattro ore e una nuova baseline; autenticazione respinta o BlockTime
 arrestano l'osservazione con un warning fisso per arresto. Un BlockTime
 ricevuto durante una richiesta di accesso viene conservato nel processo;
 il setup dopo reload resta in attesa senza contattare il router prima della
-scadenza e poi esegue il normale controllo autenticato. Una durata malformata
-richiede un nuovo processo Core per recuperare la possibilità di verifica.
+scadenza e poi verifica una nuova challenge pubblica. Il prossimo controllo
+è differito fino a un massimo di 60 minuti per durate numeriche e 15 minuti
+per durate mancanti o malformate. Questi limiti regolano solo la rilettura
+della challenge: nessuna credenziale viene trasmessa finché il router non
+restituisce esplicitamente BlockTime 0. Un valore ancora bloccante rinnova
+la pausa; non è necessario riavviare Core.
 La diagnosi espone solo codici di arresto (none, retired, block_time, capacity,
 auth, system_disabled). La cache HMAC volatile conserva fino a 1000
 identità osservate, comprese quelle scomparse dal registro. Alla saturazione
@@ -53,8 +57,10 @@ backs off after failures, and stops on auth, BlockTime or cache saturation.
 The total deadline is 45 seconds (30 read, 15 protected logout). HA system
 polling disable suspends observation. Reload establishes a new baseline;
 while a known BlockTime is active, setup defers its authentication check
-without requesting the router. A malformed duration requires a Core process
-restart. Each cycle logs in, up to 96 times daily at 15 minutes. Diagnostics
+without requesting the router. The next unauthenticated challenge check is
+deferred at most 60 minutes for numeric durations, 15 minutes for malformed
+or missing durations. Credentials are sent only after the router explicitly
+reports BlockTime 0; a continued block renews the wait. Each cycle logs in, up to 96 times daily at 15 minutes. Diagnostics
 expose bounded stop reason codes only. No SMS mutation, automatic send or
 delivery guarantee. Verify unread/new versus read direction, read side effects,
 router login log volume and invalid credentials with BlockTime on authorized

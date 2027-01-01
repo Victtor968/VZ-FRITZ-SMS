@@ -265,6 +265,7 @@
   "tests.test_panel_session.PanelSessionTests.test_uncertain_previous_snapshot_not_reused",
   "tests.test_polling_q02.PollingTests.test_native_blocktime_and_setup_deferral",
   "tests.test_polling_q02.PollingTests.test_native_blocktime_arrives_while_setup_queued",
+  "tests.test_polling_q02.PollingTests.test_native_bounded_blocktime_with_polling_off_and_safe_recheck",
   "tests.test_polling_q02.PollingTests.test_native_failed_listener_setup_retires_partial_poller",
   "tests.test_polling_q02.PollingTests.test_native_invalid_setup_and_system_polling",
   "tests.test_polling_q02.PollingTests.test_native_malformed_auth_and_overflow",

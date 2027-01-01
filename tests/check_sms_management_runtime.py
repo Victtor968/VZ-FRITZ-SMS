@@ -17,9 +17,13 @@ class ManagementMock(DeleteMock):
         if request.path=="/data.lua" and d.get("page")=="smsList" and self.mode=="malformed_poll":
             self.calls.append((request.path,d.copy()))
             return web.json_response({"data": {}})
-        if request.path=="/login_sid.lua" and request.method=="GET" and d.get("version")=="2" and self.mode=="malformed_block":
+        if request.path=="/login_sid.lua" and request.method=="GET" and d.get("version")=="2" and self.mode in ("malformed_block", "huge_block", "missing_block"):
             self.calls.append((request.path,d.copy()))
-            return web.Response(text="<SessionInfo><BlockTime>invalid</BlockTime></SessionInfo>")
+            return web.Response(text={
+                "malformed_block": "<SessionInfo><BlockTime>invalid</BlockTime></SessionInfo>",
+                "huge_block": "<SessionInfo><BlockTime>9999999999</BlockTime></SessionInfo>",
+                "missing_block": "<SessionInfo><Challenge>synthetic</Challenge></SessionInfo>",
+            }[self.mode])
         if request.path=="/data.lua" and d.get("page")=="smsSendMsg":
             assert self.auth and d.get("sid")==SID
             if 'confirmed' in d:

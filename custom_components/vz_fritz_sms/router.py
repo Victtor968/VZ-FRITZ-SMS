@@ -26,8 +26,9 @@ class RouterBlockTimeError(RouterError):
 
     def __init__(self, message, block_time):
         super().__init__(message)
-        # Malformed durations cannot establish a safe retry time.
-        self.seconds = int(block_time) if re.fullmatch(r"[0-9]{1,10}", block_time) else float("inf")
+        # The deadline permits only a fresh unauthenticated challenge check,
+        # never credentials until the router explicitly reports BlockTime 0.
+        self.seconds = min(int(block_time), 3600) if re.fullmatch(r"[0-9]{1,10}", block_time) else 900
 
 
 class JournalCapacityError(RouterError):
@@ -340,8 +341,8 @@ class RouterClient:
         await _permit(guard, authorize)
         self._sid=None
         tree=await self._request('GET','login_sid.lua',params={'version':'2'},xml=True)
-        if tree.findtext('BlockTime','0')!='0':
-            self._raise_block_time('Router temporaneamente blocca gli accessi',tree.findtext('BlockTime','0'))
+        if tree.findtext('BlockTime','')!='0':
+            self._raise_block_time('Router temporaneamente blocca gli accessi',tree.findtext('BlockTime',''))
         after_challenge()
         challenge=tree.findtext('Challenge','')
         response=await asyncio.to_thread(challenge_response,challenge,self.password)
