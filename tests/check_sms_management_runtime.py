@@ -17,12 +17,20 @@ class ManagementMock(DeleteMock):
         if request.path=="/data.lua" and d.get("page")=="smsList" and self.mode=="malformed_poll":
             self.calls.append((request.path,d.copy()))
             return web.json_response({"data": {}})
-        if request.path=="/login_sid.lua" and request.method=="GET" and d.get("version")=="2" and self.mode in ("malformed_block", "huge_block", "missing_block"):
+        if request.path=="/login_sid.lua" and request.method=="GET" and d.get("version")=="2" and self.mode in ("malformed_block", "huge_block", "missing_block", "duplicate_block", "reverse_block", "double_zero", "nested_block", "child_block", "wrong_root_block", "attribute_block", "noncanonical_block"):
             self.calls.append((request.path,d.copy()))
             return web.Response(text={
                 "malformed_block": "<SessionInfo><BlockTime>invalid</BlockTime></SessionInfo>",
                 "huge_block": "<SessionInfo><BlockTime>9999999999</BlockTime></SessionInfo>",
                 "missing_block": f"<SessionInfo><Challenge>{CH}</Challenge></SessionInfo>",
+                "duplicate_block": f"<SessionInfo><Challenge>{CH}</Challenge><BlockTime>0</BlockTime><BlockTime>60</BlockTime></SessionInfo>",
+                "reverse_block": f"<SessionInfo><Challenge>{CH}</Challenge><BlockTime>60</BlockTime><BlockTime>0</BlockTime></SessionInfo>",
+                "double_zero": f"<SessionInfo><Challenge>{CH}</Challenge><BlockTime>0</BlockTime><BlockTime>0</BlockTime></SessionInfo>",
+                "nested_block": f"<SessionInfo><Challenge>{CH}</Challenge><BlockTime>0</BlockTime><Extra><BlockTime>60</BlockTime></Extra></SessionInfo>",
+                "child_block": f"<SessionInfo><Challenge>{CH}</Challenge><BlockTime>0<x/>60</BlockTime></SessionInfo>",
+                "wrong_root_block": f"<Wrong><Challenge>{CH}</Challenge><BlockTime>0</BlockTime></Wrong>",
+                "attribute_block": f"<SessionInfo><Challenge>{CH}</Challenge><BlockTime x='0'>0</BlockTime></SessionInfo>",
+                "noncanonical_block": f"<SessionInfo><Challenge>{CH}</Challenge><BlockTime>00</BlockTime></SessionInfo>",
             }[self.mode])
         if request.path=="/data.lua" and d.get("page")=="smsSendMsg":
             assert self.auth and d.get("sid")==SID

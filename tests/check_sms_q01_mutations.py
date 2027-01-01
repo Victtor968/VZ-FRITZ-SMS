@@ -108,6 +108,8 @@ def main():
         additional += (
             (router, "RouterClient", "_login", "block_time = _block_time(tree, missing='')",
              "block_time = _block_time(tree, missing='0')", "tests.test_polling_q02.PollingTests.test_native_bounded_blocktime_with_polling_off_and_safe_recheck"),
+            (router, "RouterClient", "_login", "block_time = _block_time(tree, missing='')",
+             "block_time = tree.findtext('BlockTime','')", "tests.test_polling_q02.PollingTests.test_native_ambiguous_blocktime_never_authenticates_and_valid_clear_recovers"),
             (router, "RouterClient", "_io_queued", "return bool(self._lock.pending)",
              "return False", "tests.test_polling_q02.PollingTests.test_native_queued_foreground_and_http_cancellation"),
             (polling, "JournalPoller", "fingerprints",

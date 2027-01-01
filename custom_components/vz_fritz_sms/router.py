@@ -44,7 +44,7 @@ def _block_time(tree, *, missing):
               if element.tag.rsplit("}", 1)[-1] == "BlockTime"]
     if not fields:
         return missing
-    if len(fields) != 1 or fields[0] not in tree.findall("BlockTime") or len(fields[0]):
+    if len(fields) != 1 or fields[0] not in tree.findall("BlockTime") or len(fields[0]) or fields[0].attrib:
         return ""
     return fields[0].text or ""
 
@@ -367,8 +367,8 @@ class RouterClient:
             raise RouterError('Challenge PBKDF2 non valido; nessun fallback MD5')
         challenge=tree.findtext('Challenge','')
         response=await asyncio.to_thread(challenge_response,challenge,self.password)
-        self.on_block_clear()
         await _permit(guard, authorize)
+        self.on_block_clear()
         tree=await self._request('POST','login_sid.lua',data={'version':'2','username':self.username,'response':response},xml=True)
         sid = tree.findtext('SID')
         block_time = _block_time(tree, missing='0')

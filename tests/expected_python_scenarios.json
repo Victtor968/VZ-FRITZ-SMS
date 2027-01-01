@@ -266,6 +266,7 @@
   "tests.test_panel_session.PanelSessionTests.test_staged_ws_command_returns_no_payload",
   "tests.test_panel_session.PanelSessionTests.test_uncertain_previous_snapshot_not_reused",
   "tests.test_polling_q02.PollingTests.test_blocktime_ambiguous_never_sends_credentials_or_clears_pause",
+  "tests.test_polling_q02.PollingTests.test_native_ambiguous_blocktime_never_authenticates_and_valid_clear_recovers",
   "tests.test_polling_q02.PollingTests.test_native_blocktime_and_setup_deferral",
   "tests.test_polling_q02.PollingTests.test_native_blocktime_arrives_while_setup_queued",
   "tests.test_polling_q02.PollingTests.test_native_bounded_blocktime_with_polling_off_and_safe_recheck",

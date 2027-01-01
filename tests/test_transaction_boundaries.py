@@ -77,7 +77,9 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         from tests.test_protocol import CH, SID
         initial=ET.fromstring(f'<SessionInfo><Challenge>{CH}</Challenge><BlockTime>0</BlockTime></SessionInfo>')
         for xml in ('','<SID>bad</SID>', '<SID>0000000000000000</SID><BlockTime>4</BlockTime>',
-                    '<SID>0000000000000000</SID><SID>other</SID>', f'<SID>{SID}</SID>'):
+                    '<SID>0000000000000000</SID><SID>other</SID>',
+                    '<SID>0000000000000000</SID><BlockTime>0</BlockTime><BlockTime>60</BlockTime>',
+                    '<SID>0000000000000000</SID><BlockTime>0<x/>60</BlockTime>', f'<SID>{SID}</SID>'):
             login=ET.fromstring(f'<SessionInfo>{xml}</SessionInfo>')
             answers=[initial,login,{'googleauth':{'isConfigured':'false'}},None]
             revoked=[]

@@ -136,6 +136,26 @@ class PollingTests(RealCorePanelTests):
         self.assertEqual(state["poll_block_until"], 0)
         self.assertEqual((self.mock.sends, self.mock.deletes), ([], []))
 
+    async def test_native_ambiguous_blocktime_never_authenticates_and_valid_clear_recovers(self):
+        import time
+        state = self.hass.data["vz_fritz_sms"]
+        client = self.entry.runtime_data.client
+        for mode in ("duplicate_block", "reverse_block", "double_zero", "nested_block", "child_block", "wrong_root_block", "attribute_block", "noncanonical_block"):
+            with self.subTest(mode=mode):
+                self.mock.mode = mode
+                start = len(self.mock.calls)
+                with self.assertRaises(RouterBlockTimeError):
+                    await client.check()
+                self.assertEqual(self.mock.calls[start:], [("/login_sid.lua", {"version": "2"})])
+                self.assertGreater(state["poll_block_until"] - time.monotonic(), 890)
+                self.assertLessEqual(state["poll_block_until"] - time.monotonic(), 900)
+        self.mock.mode = "normal"
+        await client.check()
+        self.assertEqual(state["poll_block_until"], 0)
+        await self.hass.config_entries.async_reload(self.entry.entry_id)
+        self.assertEqual(self.entry.state.value, "loaded")
+        self.assertEqual((self.mock.sends, self.mock.deletes), ([], []))
+
     async def test_native_polling_baseline_dedup_reload_and_lock(self):
         self.assertIsNone(self.entry.runtime_data.poller)
         await self.set_options(poll_interval="30")
