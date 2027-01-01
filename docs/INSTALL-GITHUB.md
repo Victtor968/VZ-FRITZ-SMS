@@ -19,3 +19,22 @@ Non è attestata qui la presenza nel catalogo ufficiale HACS; questa procedura m
 ## Aggiornamento
 
 Disabilita tutte le funzioni mutative, verifica che non ci siano operazioni pendenti, esegui il backup e conserva in modo coerente database e marker quota/eliminazione. Segui [ripristino quota](ROLLBACK-QUOTA-SMS.md) prima di sostituire i file. Non cancellare o manipolare i ledger; se la migrazione crea un'attesa prudenziale di 60 minuti, attendi naturalmente. Dopo il riavvio prova prima la sola lettura. Ripristina solo i consensi effettivamente desiderati dopo aver verificato il sistema.
+
+## Collaudo eseguito da repository pubblico il 1 gennaio 2027 · PASS
+
+Dopo la verifica di privacy e la preparazione del prerelease 0.5.0, il nuovo repository pubblico è stato aperto solo dopo aver confermato che l'archivio LAB rimaneva privato. Il coordinatore ha scaricato realmente ZIP e checksum dagli URL pubblici **senza autenticazione** (`curl -q -fLsS`); clone del tag con `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_TERMINAL_PROMPT=0`, `credential.helper=`. SHA-256 `efd375ddff534e0640013b984d23df21e000b11826b22eaaad74be66ee47ac5d` verificato sul download, 109008 byte; tag pubblico `f234e6cc4a6ed26cbe156d1fc156b76654ab177a`. ZIP valido, 23 file tra componente e avvisi legali, estratti solamente i 18 del componente nella configurazione fresca; confronto 18/18 tra ZIP, tag e candidato fisico 9a0a596.
+
+| Passo eseguito | Esito osservato |
+|---|---|
+| Nuovo Docker Core 2026.12.4 da directory vuota salvo componente e config base | Rete Docker interna isolata, router TLS fittizio, proxy solo localhost, nessuna connessione alla LAN di produzione. |
+| Onboarding nativo Chrome | Nuovo utente esclusivamente sintetico, nessuna posizione reale, analisi/telemetria tutte OFF. Nessun ripristino di vecchie configurazioni. |
+| Aggiungi integrazione | Ricerca VZ FRITZ!Box SMS (LAB) con icona locale realmente visibile, wizard 1 router/PEM o SHA-256, 2 credenziali mascherate, TOTP, entrambi consensi inizialmente OFF. Lettura ON, invio OFF; creazione nativa riuscita. |
+| Plancia SMS | Voce laterale visibile, 12 messaggi fittizi caricati, Nuovo SMS e Seleziona disabilitati; filtro Ignote esplicito, resa chiara osservata direttamente su Chrome. |
+| Funzioni e destinatario | Invio abilitato sul solo destinatario sintetico, manuale e delete ancora OFF; verifica nativa senza consenso rifiutata con messaggio esplicito, poi consenso singolo e successo. |
+| Effetto del mock | 12→13 messaggi, un nuovo SMS sintetico registrato, SQLite `router_accepted` esattamente 1 e `quick_check` OK. Nessun SMS reale o costo SIM. |
+| Riavvio del solo nuovo container Core | Plancia torna disponibile, 13 SMS fittizi letti, registro tentativi mantiene 1 accettato, integrità e 18 hash invariati. |
+| Regressioni dal download pubblico | 309/309 Python e 7 script Core, 1988/1988 istruzioni, 666/666 rami; overlay dei file dallo ZIP su test del clone pubblico. 98/98 JS, 1119 istruzioni, 143 funzioni, 881 rami, 794 linee, tutti 100%, nessuna esclusione/skip. Exit 0 entrambi. |
+
+Il wizard e la plancia sono stati osservati direttamente nel browser Chrome reale sull'istanza fresca; non sono fotografie di un altro prodotto né prove su iPhone fisico per questa fase. La normale integrazione Radio Browser non si configura senza Internet nell'ambiente volutamente isolato: non è un difetto VZ FRITZ SMS. Il test di installazione pubblico non coinvolge il Raspberry di produzione, già collaudato separatamente sul codice identico. Al termine sono stati fermati solo i tre container di questa prova. [Risultati strutturati](evidenze/lab/public-installation.json) · [Rapporto LAB](RAPPORTO-LAB.md).
+
+**Gate di distribuzione manuale superato** nell'ambito provato. Nessuna certificazione Marketplace/HACS, altri firmware o disponibilità critica. Il tag 0.5.0 resta immutato; questa è un'appendice documentale successiva al collaudo.

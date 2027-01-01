@@ -8,7 +8,7 @@ Gestisci gli SMS del tuo FRITZ!Box con connessione mobile direttamente da Home A
 
 ## Stato e compatibilità
 
-**Release Candidate 0.5.0**, verificata su FRITZ!Box 6850 LTE, FRITZ!OS 8.25, Raspberry Pi 4 con Home Assistant Core 2026.12.4. Un router per installazione. Altri firmware/modelli, guasti e uso prolungato non sono certificati. La funzione SMS dipende dalla SIM e dal firmware del router; se il firmware non dispone di SMS, l'integrazione non può crearla.
+**Versione 0.5.0, installazione pubblica pulita collaudata**, verificata su FRITZ!Box 6850 LTE, FRITZ!OS 8.25, Raspberry Pi 4 con Home Assistant Core 2026.12.4. Un router per installazione. Altri firmware/modelli, guasti e uso prolungato non sono certificati. La funzione SMS dipende dalla SIM e dal firmware del router; se il firmware non dispone di SMS, l'integrazione non può crearla.
 
 - Lettura locale, elenco ricevuti/inviati, ricerca e dettaglio; gestione anche da telefono.
 - Invio manuale con anteprima e consenso esplicito, risposta solo a numeri internazionali verificati; Notify verso destinatario fisso configurato.
@@ -36,6 +36,7 @@ Proprietario: **Vittorio Zacca**. Coordinatore e responsabile: **Dot**. Collabor
 
 - 309 test Python e 7 script Core, 100% di istruzioni e rami; 98 test JavaScript, 100% di istruzioni, rami, funzioni e linee misurati. Nessun test fittizio o esclusione opportunistica; sono prove nel LAB, non copertura di ogni scenario fisico.
 - Tre SMS autorizzati ricevuti dal proprietario, tre cancellazioni dei soli record di prova confermate, 99 storici preservati al termine del collaudo coordinato; prova successiva della cancellazione multipla da iPhone eseguita dal proprietario. Spook 111/111 e nessuna riparazione attiva al checkpoint.
+- Gate pubblico superato: download anonimo ZIP, wizard e plancia in Core fresco isolato, invio al solo mock e riavvio; ripetuti tutti i test a copertura 100%. [Riscontro installazione](docs/INSTALL-GITHUB.md).
 - HA Code Auditor RC4: **85,25/100** (valutazione tecnica circoscritta, non certificazione). Dettagli, limiti, referti individuali e foto nel [rapporto pubblico del LAB](docs/RAPPORTO-LAB.md).
 
 Riproduzione nel LAB: `bash tests/lab-check.sh` con immagine Core già scaricata e dipendenze in cache offline; non puntare i test ai dispositivi reali. Lo [snapshot condotto a collaudo](docs/evidenze/lab/component-sha256.json) contiene gli hash dei 18 file installati. La storia completa privata è preservata; qui è riportato lo snapshot verificato e le evidenze adatte alla distribuzione.
