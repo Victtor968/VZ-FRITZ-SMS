@@ -14,10 +14,11 @@ function run(args){
   const r=spawnSync(process.execPath,args,{cwd:__dirname,stdio:'inherit'});
   if(r.error || r.status!==0)process.exit(r.status||1);
 }
+run(['i18n-static.mjs']);
 run(['instrument.cjs','../../../custom_components/vz_fritz_sms/frontend',out]);
 run(['functional.mjs',out]);
 const report=JSON.parse(fs.readFileSync(path.join(out,'functional-results.json'),'utf8'));
 const expected=JSON.parse(fs.readFileSync(path.join(__dirname,'expected-scenarios.json'),'utf8'));
 const actual=report.results.map(x=>x.name);
 if(!Array.isArray(expected) || expected.length===0 || new Set(expected).size!==expected.length || JSON.stringify(actual)!==JSON.stringify(expected))throw Error('Acceptance scenario inventory differs from the frozen expected list');
-if(report.partial!==false || !report.results.length || report.errors.length || report.results.some(x=>x.pass!==true) || ['statements','functions','branches'].some(k=>report.summary[k].covered!==report.summary[k].total || report.summary[k].skipped!==0))throw Error('Incomplete full acceptance evidence');
+if(report.partial!==false || !report.results.length || report.errors.length || report.results.some(x=>x.pass!==true) || ['statements','functions','branches','lines'].some(k=>report.summary[k].covered!==report.summary[k].total || report.summary[k].skipped!==0))throw Error('Incomplete full acceptance evidence');

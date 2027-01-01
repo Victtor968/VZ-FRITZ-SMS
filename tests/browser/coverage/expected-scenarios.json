@@ -98,5 +98,13 @@
   "clock hold survives cancelled preview until clean reload at 390",
   "quota unavailable survives cancelled preview until clean reload at 390",
   "combined warnings expire on TTL, revocation and actor change at 390",
-  "host load accepts only exact capacity code and clears data at 390"
+  "host load accepts only exact capacity code and clears data at 390",
+  "locale preference, fallback and catalog interpolation",
+  "runtime language change preserves draft and lease, revokes unread consent",
+  "locale change during confirmation preserves exactly once and localizes terminal outcome",
+  "unknown server failure text never enters localized surface",
+  "locale change during preparation cancels late token",
+  "warning and previous changed register follow locale with no reload",
+  "host demo language follows HA without replacing view or service call",
+  "synthetic render matrix IT EN fallback pseudo with font stress"
 ]
