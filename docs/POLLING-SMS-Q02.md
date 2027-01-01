@@ -37,6 +37,8 @@ dai campi del messaggio e senza flag mutabili di lettura. L'orario dell'evento
 può essere visibile agli ascoltatori del bus e conservato nello storico
 Recorder. Il contenuto e le impronte non vengono esportati. Un riutilizzo
 UID con contenuto e timestamp identici è indistinguibile da un duplicato.
+
+Esempio didattico opzionale: [avviso locale IT](../examples/incoming-observation-demo.yaml) / [EN](../examples/incoming-observation-demo.en.yaml), una sola variante. È disattivato all’avvio e non invia SMS. L’evento vuoto non è una prova autenticata di messaggio nuovo o non letto; non usarlo per comandi ad alto impatto. Se desideri non registrare l’orario di questi eventi, puoi aggiungere `vz_fritz_sms_incoming_observed` alla lista `recorder: exclude: event_types` della configurazione esistente (non sostituirla), verificando prima la configurazione. Non rimuove la cronologia già registrata, non blocca il bus e non esclude notifiche, tracce, altri dati o backup. Consulta [Recorder](https://www.home-assistant.io/integrations/recorder/).
 ### Politica di arresto del candidato LAB del 1 gennaio 2027
 
 L’arresto del polling per BlockTime, autenticazione o saturazione è definitivo
@@ -65,8 +67,9 @@ firmware. La capacità e gli effetti della lettura su FRITZ!Box richiedono
 collaudo hardware autorizzato. Esperimenti futuri sul 6850: ricevere un SMS
 nuovo senza leggerlo, confrontare status e direzione prima e dopo apertura nel
 pannello nativo e verificare se smsList modifica lo stato letto; inoltre
-verificare la risposta SID/BlockTime a credenziali errate, distinguendo il
-blocco temporaneo dalla revoca certa. La classificazione prudenziale di un POST con SID zero e BlockTime positivo non permette di inferire la causa del rifiuto. Il comportamento fisico resta da verificare.
+osservare eventuali risposte SID/BlockTime che si producono naturalmente, o
+simularle nel LAB, senza provocare un blocco reale. Distinguere il blocco
+temporaneo dalla revoca certa. La classificazione prudenziale di un POST con SID zero e BlockTime positivo non permette di inferire la causa del rifiuto. Il comportamento fisico resta da verificare.
 
 ## English
 
@@ -110,3 +113,8 @@ required. The flag is in memory and does not survive a Core process restart.
 This precautionary LAB behavior requires mock and separate authorized hardware
 verification. The firmware response does not establish that the password is
 wrong.
+
+
+### Optional local notice example
+
+Use the [English package](../examples/incoming-observation-demo.en.yaml) or [Italian package](../examples/incoming-observation-demo.yaml), never both. It starts disabled, uses a fixed-ID local notification, and does not send SMS. The empty event is not authenticated proof of a new/unread message. A narrowly scoped [Recorder exclusion](https://www.home-assistant.io/integrations/recorder/) can be merged into existing `recorder: exclude: event_types` for `vz_fritz_sms_incoming_observed`; it does not erase existing history, block live bus listeners or guarantee absence from traces, notifications or backups. Observe natural authentication responses or simulate in the LAB; never deliberately trigger a real lockout.
