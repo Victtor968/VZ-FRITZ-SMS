@@ -45,3 +45,13 @@ Il [Council CI-01](COUNCIL-CI01.md) ha analizzato l'insufficiente diversità deg
 | Copertura | 100% di tutte le metriche misurate, nessuna esclusione opportunistica |
 
 Collaudo LAB separato: 36 prove di mutazione e verifica responsive su Core effettivo con dati sintetici. Il collaudo fisico del candidato in configurazione documentata ha confermato il caricamento all’apertura, invio manuale dalla plancia su iPhone e ricezione sul telefono. Prova fisica distinta: il 1 gennaio 2027, SMS di prova in ingresso alle 16:16, evento spontaneo `vz_fritz_sms_incoming_observed` alle 16:28:55 CET (origine LOCAL, `data: {}`) sul Core reale, prima di ricaricare il registro. Dopo la ricarica, il registro confermava il messaggio ricevuto. Intervallo configurato 15 minuti; non è garanzia di latenza, stato non letto o consegna. La copertura non attesta compatibilità con ogni firmware o disponibilità critica.
+
+
+## Verifica del codice 0.5.3
+
+1 gennaio 2027, commit `ba6c5dafcf3cd4246ed67ae2e9251a987d69879c`, [run 53164192115](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/runs/53164192115): tre job positivi (Core ARM64, JavaScript Linux e macOS).
+
+- Python: 385/385, 2571/2571 istruzioni e 852/852 rami.
+- Core: 7/7 scenari.
+- JavaScript: 121/121, 1238/1238 istruzioni, 970/970 rami, 176/176 funzioni, 873/873 linee.
+- Copertura misurata: 100% su tutte le metriche riportate. Il collaudo resta circoscritto alle configurazioni documentate.

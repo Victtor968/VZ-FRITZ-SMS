@@ -1,6 +1,6 @@
 # Inventario componente / Component inventory
 
-Versione / Release 0.5.2. Copiare tutti i file sotto / copy all files below into `custom_components/vz_fritz_sms/`. Il gate offline / offline gate: `python -m tests.check_native_i18n`.
+Versione / Release 0.5.3. Copiare tutti i file sotto / copy all files below into `custom_components/vz_fritz_sms/`. Il gate offline / offline gate: `python -m tests.check_native_i18n`.
 
 - `__init__.py`
 - `brand/icon.png`
@@ -23,4 +23,4 @@ Versione / Release 0.5.2. Copiare tutti i file sotto / copy all files below into
 - `translations/en.json`
 - `translations/it.json`
 
-Gli hash storici della stabile v0.5.0 restano in [component-sha256.json](evidenze/lab/component-sha256.json). This inventory applies to v0.5.2.
+Gli hash storici della stabile v0.5.0 restano in [component-sha256.json](evidenze/lab/component-sha256.json). This inventory applies to v0.5.3.

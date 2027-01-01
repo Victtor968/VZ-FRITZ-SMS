@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [Italiano](README.md)
 
-**Stato:** [v0.5.2](https://github.com/Victtor968/VZ-FRITZ-SMS/releases/tag/v0.5.2), con quota persistente, osservazione automatica facoltativa (sperimentale) e localizzazione integrata.
+**Stato:** [v0.5.3](https://github.com/Victtor968/VZ-FRITZ-SMS/releases/tag/v0.5.3), con quota persistente, osservazione automatica facoltativa (sperimentale) e localizzazione integrata.
 
 [![Acceptance CI](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/workflows/acceptance.yml/badge.svg?branch=main)](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/workflows/acceptance.yml)
 

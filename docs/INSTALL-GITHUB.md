@@ -2,7 +2,7 @@
 
 [English](en/INSTALL.md) · [Manuale](Manuale.md) · [FAQ](FAQ.md)
 
-Versione: [v0.5.2](https://github.com/Victtor968/VZ-FRITZ-SMS/releases/tag/v0.5.2). Il collaudo storico in fondo riguarda v0.5.0; per quella versione usa il manuale del tag.
+Versione: [v0.5.3](https://github.com/Victtor968/VZ-FRITZ-SMS/releases/tag/v0.5.3). Il collaudo storico in fondo riguarda v0.5.0; per quella versione usa il manuale del tag.
 
 ## Requisiti
 
@@ -12,8 +12,8 @@ Versione: [v0.5.2](https://github.com/Victtor968/VZ-FRITZ-SMS/releases/tag/v0.5.
 
 ## Installazione manuale del pacchetto
 
-1. Apri le **Releases** del repository pubblico VZ-FRITZ-SMS e scegli `v0.5.2`. Scarica `VZ-FRITZ-SMS-0.5.2.zip` e `SHA256SUMS-0.5.2.txt`. Non scaricare copie da fonti non fidate.
-2. Verifica l'hash del ZIP. Su macOS: `shasum -a 256 -c SHA256SUMS-0.5.2.txt`; su Linux: `sha256sum -c SHA256SUMS-0.5.2.txt`. Su Windows PowerShell: `Get-FileHash VZ-FRITZ-SMS-0.5.2.zip -Algorithm SHA256` e confronta con il file. Se non coincide, interrompi.
+1. Apri le **Releases** del repository pubblico VZ-FRITZ-SMS e scegli `v0.5.3`. Scarica `VZ-FRITZ-SMS-0.5.3.zip` e `SHA256SUMS-0.5.3.txt`. Non scaricare copie da fonti non fidate.
+2. Verifica l'hash del ZIP. Su macOS: `shasum -a 256 -c SHA256SUMS-0.5.3.txt`; su Linux: `sha256sum -c SHA256SUMS-0.5.3.txt`. Su Windows PowerShell: `Get-FileHash VZ-FRITZ-SMS-0.5.3.zip -Algorithm SHA256` e confronta con il file. Se non coincide, interrompi.
 3. Estrai l'archivio; copia la directory `custom_components/vz_fritz_sms` nella directory di configurazione HA, creando `custom_components` se non esiste. Il file deve trovarsi in `<config>/custom_components/vz_fritz_sms/manifest.json`, senza cartelle duplicate. Non copiare test, immagini del manuale o credenziali.
 4. In Strumenti per sviluppatori → YAML, verifica configurazione e riavvia soltanto Home Assistant se nessuna attività importante è in esecuzione. Attendi avvio completo.
 5. Impostazioni → Dispositivi e servizi → Aggiungi integrazione, cerca VZ FRITZ!Box SMS (LAB). Segui la [guida](Manuale.md) per configurare router, credenziali e sola lettura. Non attivare invio o cancellazione prima della verifica del registro.
@@ -28,7 +28,7 @@ Dopo il riavvio completo ricarica completamente il browser, anche su iPhone. Se 
 
 ## HACS (repository personalizzato)
 
-Se hai già HACS, apri HACS → menu → Repository personalizzati, inserisci l’URL del repository pubblico e scegli Integrazione. Se il repository è accettato, scegli la versione v0.5.2 e verifica che la directory del componente sia completa. Riavvia e segui il manuale. Questo percorso non è stato collaudato: se HACS non accetta il repository usa lo ZIP verificato.
+Se hai già HACS, apri HACS → menu → Repository personalizzati, inserisci l’URL del repository pubblico e scegli Integrazione. Se il repository è accettato, scegli la versione v0.5.3 e verifica che la directory del componente sia completa. Riavvia e segui il manuale. Questo percorso non è stato collaudato: se HACS non accetta il repository usa lo ZIP verificato.
 
 ## Disinstallazione
 

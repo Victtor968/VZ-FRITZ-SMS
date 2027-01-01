@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.3 — Candidato di collaudo
+## 0.5.3 — Rilascio
 
 - Aggiornamento di manutenzione; funzioni e impostazioni esistenti invariate.
 

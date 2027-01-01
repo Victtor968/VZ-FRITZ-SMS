@@ -2,7 +2,7 @@
 
 [Italiano](README.md) · [English](README.en.md)
 
-**[v0.5.2](https://github.com/Victtor968/VZ-FRITZ-SMS/releases/tag/v0.5.2) · Durable quota, experimental optional observation and bilingual interface. Use the documentation at the corresponding tag for historical releases.**
+**[v0.5.3](https://github.com/Victtor968/VZ-FRITZ-SMS/releases/tag/v0.5.3) · Durable quota, experimental optional observation and bilingual interface. Use the documentation at the corresponding tag for historical releases.**
 
 Manage SMS on a supported mobile FRITZ!Box through Home Assistant. Read the journal when opening the admin dashboard and refresh on demand, search messages, send with explicit consent, selectively delete up to ten messages and use native Notify with a fixed authorized recipient.
 
