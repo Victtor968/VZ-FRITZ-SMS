@@ -44,3 +44,23 @@ Fonti: [ECMAScript 2026, Numbers and Dates](https://tc39.es/ecma262/2026/multipa
 Core 2026.12.4, verificata release ufficiale; simulatore Docker 8132 con rete interna, accesso solo loopback. Backup del frontend precedente, riavvio del solo LAB, 18/18 file corrispondenti al candidato. Nel nuovo documento è stato accertato il CSS aggiornato (la vecchia scheda SPA manteneva il modulo precedente in memoria prima del nuovo caricamento). A 320×568: barra selezione 58,796875 px, notifica 50 px, nessun overflow, tutti i target ≥44 px. A 390×844: barra 55 px, notifica 50 px, selezione conservata, tutti i target ≥44 px. Anteprima con consenso non selezionato e pulsante definitivo disabilitato, annullamento, chiusura notifica e ricarica: 12 SMS sintetici ancora presenti, nessuna conferma. Schermata osservata direttamente in Chrome sul Mac, non su iPhone fisico.
 
 Gate locale successivo al primo candidato: 309/309 Python, 7/7 Core, 100% (1988 istruzioni, 666 rami), 99/99 JS, 100% in tutte le metriche. Mutazioni separate: CSS originale e riduzione dei target a 40 px entrambe fanno fallire il nuovo test responsive. Ulteriore scenario TZ in verifica CI.
+
+## Verdetto finale del riesame software
+
+Commit verificato: `d2e895904242d2ae47935ee2cd435ab11e6835b9`. [GitHub Actions 53110496551](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/runs/53110496551), **3/3 job PASS**.
+
+| Ambiente | Verifica | Esito |
+|---|---|---|
+| GitHub ARM64, Core 2026.12.4 | Python 309/309, runtime Core 7/7 | 1988/1988 istruzioni, 666/666 rami; zero esclusioni; 100% |
+| GitHub Ubuntu x64, Chromium Playwright | 100/100 | 1119/1119 istruzioni, 881/881 rami, 143/143 funzioni, 794/794 linee; zero contatori mancanti |
+| GitHub macOS ARM64, Chromium Playwright | 100/100 | medesimi conteggi al 100%, zero contatori mancanti |
+| LAB Mac, Core 2026.12.4, host TZ=UTC | 309/309 Python, 7/7 runtime, 100/100 JS | tutte le metriche al 100% |
+| LAB browser Mac e Debian, finestra 1024 px e pannello 320 px | 4 font su ciascuno, container query isolata | 58,78125 px, filtri flex in 8/8 misure, [riscontri](evidenze/ci01/desktop-narrow.json) |
+
+[Referto finale Codex](evidenze/council/CI01-codex-final.md) e [referto finale Claude Code](evidenze/council/CI01-claude-final.md): entrambi GO condizionato all'esito della CI, nessun bloccante. Il confronto verifica la conservazione dei 98 scenari originali, aggiunta di 2, gate e instrumentazione invariati. Dot ha accertato il risultato CI e provato le tre mutazioni negative (CSS originale, target 40 px, guardia DST rimossa). I referti sono statici; le prove eseguite dal coordinatore e dai runner sono distinte.
+
+Finding minori: prova specifica della container query eseguita dopo il riesame come sopra; restano da ampliare in futuro test automatici di zoom/testo estremo e WebKit/iPhone fisico, assert su font effettivo e confronto digest sorgente oltre alla mappa strumentata, verifica delle protezioni branch se previste. Non sono state dichiarate prove fisiche del candidato. La protezione delle azioni non è stata modificata.
+
+Valutazione contributi **per questa fase**, non sostituisce le valutazioni storiche: Codex 90/100 (36 qualità +25 evidenza +19 collaborazione +10 completamento); Claude Code 91/100 (37+25+19+10, utile identificazione del margine fixture e filtri spezzati). Entrambi hanno prodotto due referti indipendenti, senza affermare esecuzioni proprie non svolte. Dot, responsabile della diagnosi sperimentale, integrazione, test, CI e coordinamento, è valutato dal proprietario.
+
+**Decisione:** CI-01 e la lacuna di copertura TZ risolti nel perimetro software. Il coordinatore integra in main lo sviluppo candidato, a parità di codice e test del commit verificato; il tag e lo ZIP stabile 0.5.0 non vengono modificati. Main è uno stato di sviluppo, non una nuova release: non installarlo al posto del pacchetto ufficiale. Nessuna modifica al Raspberry. Nuovo collaudo fisico del candidato e gate di distribuzione necessari prima di un eventuale rilascio 0.5.1.

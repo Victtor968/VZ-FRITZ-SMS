@@ -1,0 +1,128 @@
+{
+  "linux-desktop-narrow-diagnostic.json": {
+    "platform": "linux",
+    "browser": "146.0.7680.0",
+    "viewport_width": 1024,
+    "results": [
+      {
+        "font": "system-ui",
+        "panel_width": 320,
+        "selection_height": 58.78125,
+        "filter_display": "flex",
+        "rendered_fonts": [
+          {
+            "familyName": "WenQuanYi Zen Hei",
+            "postScriptName": "WenQuanYiZenHei",
+            "isCustomFont": false,
+            "glyphCount": 22
+          }
+        ]
+      },
+      {
+        "font": "Arial, sans-serif",
+        "panel_width": 320,
+        "selection_height": 58.78125,
+        "filter_display": "flex",
+        "rendered_fonts": [
+          {
+            "familyName": "Liberation Sans",
+            "postScriptName": "LiberationSans",
+            "isCustomFont": false,
+            "glyphCount": 22
+          }
+        ]
+      },
+      {
+        "font": "\"Liberation Sans\", sans-serif",
+        "panel_width": 320,
+        "selection_height": 58.78125,
+        "filter_display": "flex",
+        "rendered_fonts": [
+          {
+            "familyName": "Liberation Sans",
+            "postScriptName": "LiberationSans",
+            "isCustomFont": false,
+            "glyphCount": 22
+          }
+        ]
+      },
+      {
+        "font": "monospace",
+        "panel_width": 320,
+        "selection_height": 58.78125,
+        "filter_display": "flex",
+        "rendered_fonts": [
+          {
+            "familyName": "WenQuanYi Zen Hei Mono",
+            "postScriptName": "WenQuanYiZenHeiMono",
+            "isCustomFont": false,
+            "glyphCount": 22
+          }
+        ]
+      }
+    ]
+  },
+  "mac-desktop-narrow-diagnostic.json": {
+    "platform": "darwin",
+    "browser": "159.0.8154.113",
+    "viewport_width": 1024,
+    "results": [
+      {
+        "font": "system-ui",
+        "panel_width": 320,
+        "selection_height": 58.78125,
+        "filter_display": "flex",
+        "rendered_fonts": [
+          {
+            "familyName": ".SF NS",
+            "postScriptName": ".SFNS-Regular",
+            "isCustomFont": false,
+            "glyphCount": 22
+          }
+        ]
+      },
+      {
+        "font": "Arial, sans-serif",
+        "panel_width": 320,
+        "selection_height": 58.78125,
+        "filter_display": "flex",
+        "rendered_fonts": [
+          {
+            "familyName": "Arial",
+            "postScriptName": "ArialMT",
+            "isCustomFont": false,
+            "glyphCount": 22
+          }
+        ]
+      },
+      {
+        "font": "\"Liberation Sans\", sans-serif",
+        "panel_width": 320,
+        "selection_height": 58.78125,
+        "filter_display": "flex",
+        "rendered_fonts": [
+          {
+            "familyName": "Helvetica",
+            "postScriptName": "Helvetica",
+            "isCustomFont": false,
+            "glyphCount": 22
+          }
+        ]
+      },
+      {
+        "font": "monospace",
+        "panel_width": 320,
+        "selection_height": 58.78125,
+        "filter_display": "flex",
+        "rendered_fonts": [
+          {
+            "familyName": "Courier",
+            "postScriptName": "Courier",
+            "isCustomFont": false,
+            "glyphCount": 21
+          }
+        ]
+      }
+    ]
+  }
+}

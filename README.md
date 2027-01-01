@@ -4,7 +4,7 @@
 
 Stato delle verifiche automatiche su GitHub: [CI e risultati](docs/CI.md). Il badge riguarda le verifiche di main e non sostituisce il collaudo fisico.
 
-**Sviluppo:** [Riesame Council CI-01](docs/COUNCIL-CI01.md) e correzione candidata, distinti dalla release stabile 0.5.0.
+**Sviluppo su main:** [Riesame Council CI-01](docs/COUNCIL-CI01.md), correzione candidata e nuova matrice CI superata. La versione stabile distribuibile resta 0.5.0; per installare usare il pacchetto della release, non il sorgente di main.
 
 Gestisci gli SMS del tuo FRITZ!Box con connessione mobile direttamente da Home Assistant: consulta, cerca, invia e cancella messaggi selezionati. Usa Notify per avvisi da automazioni e script senza un servizio SMS cloud separato.
 

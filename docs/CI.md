@@ -27,3 +27,7 @@ Non si tratta di un errore di invio/cancellazione o di un collaudo fisico fallit
 **Gate JavaScript Linux: NON SUPERATO.** Nessun test eliminato, rilassato, ignorato o sostituito per ottenere il verde. La correzione della compatibilità grafica richiederà una proposta separata dal tag 0.5.0, con verifica visuale ripetuta e nuovo collaudo. Il badge riporta lo stato reale, anche in caso di fallimento.
 
 Il primo gate LAB e il collaudo reale restano evidenze distinte. Vedi [rapporto LAB](RAPPORTO-LAB.md) e [installazione da GitHub](INSTALL-GITHUB.md).
+
+## Correzione CI-01 e lacuna TZ: nuovo gate
+
+Il [Council CI-01](COUNCIL-CI01.md) ha analizzato l'insufficiente diversità degli ambienti nel precedente LAB, la geometria dipendente dai font, e una seconda lacuna relativa alla copertura della data civile in UTC. Il candidato `d2e895904242d2ae47935ee2cd435ab11e6835b9` passa [tutti e tre i job CI](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/runs/53110496551): 309+7 Python/Core e 100/100 JS indipendentemente su Linux e macOS, 100% di tutte le metriche, zero contatori mancanti. Il nuovo scenario font ampio e il nuovo scenario DST in contesti Europe/Rome e UTC non cambiano le soglie o l'inventario dei 98 test esistenti. Main contiene lo sviluppo candidato; installare la release stabile dal tag, non da main.

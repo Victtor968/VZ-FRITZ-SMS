@@ -76,3 +76,7 @@ Dopo la separazione privacy del LAB privato (77 commit storici preservati) e la 
 ## Verifica indipendente in GitHub Actions · 1 gennaio 2027
 
 A richiesta del proprietario, Dot ha aggiunto una CI pubblica che ripete gli stessi test con runner standard gratuiti, senza modificare il tag o i 18 file della release. La prima esecuzione ha confermato il gate Python/Core al 100% e rilevato uno scostamento grafico a 320 px su Chromium Linux: 97/98 scenari JS; non è stato alterato alcun test o soglia. [Referto CI, log pubblici e limiti](CI.md).
+
+## Secondo Council · CI-01 e determinismo timezone
+
+Due referti indipendenti iniziali e due riesami finali, analisi sperimentale, test negativi, verifica visuale Core 2026.12.4 e CI con Linux e macOS. Tutti e tre i job della matrice finale sono verdi (309+7 Core e 100/100 JavaScript, 100% strutturale). [Resoconto completo con cause, prove, decisioni e rapporti](COUNCIL-CI01.md). Il tag stabile v0.5.0 è invariato; il candidato non è un nuovo rilascio fisico.
