@@ -57,6 +57,7 @@ def _track_block_time(hass, client, *, automatic=False):
         state["login_confirmation_required"] = True
         for entry in state["entries"].values():
             entry.runtime_data._refresh_entities()
+            entry.async_start_reauth(hass)
 
     def before_login():
         if automatic and _state(hass).get("login_confirmation_required"):
@@ -64,7 +65,7 @@ def _track_block_time(hass, client, *, automatic=False):
 
     client.on_block_time = remember
     client.on_block_clear = clear
-    client.on_login_blocked = require_confirmation
+    client.on_login_blocked = require_confirmation if automatic else (lambda: None)
     client.before_login = before_login
 
 
@@ -405,6 +406,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             except RouterAuthError:
                 raise RouterError("Configurazione locale non valida") from None
             def check_block_time():
+                if not attached() or not same_router_auth(data_copy,entry.data):
+                    raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key="credentials_changed")
                 if state.get("login_confirmation_required"):
                     raise RouterLoginConfirmationRequired("Manual router access confirmation required")
                 if time.monotonic() < state.get("poll_block_until", 0):

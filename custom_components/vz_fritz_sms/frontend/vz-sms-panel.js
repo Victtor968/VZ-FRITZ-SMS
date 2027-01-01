@@ -1015,7 +1015,7 @@ export class VzSmsPanel extends HTMLElement {
           ['quota','preflight_quota'], ['quota_store','preflight_quota_store'],
           ['clock_hold','preflight_clock_hold'], ['previous_changed','preflight_previous_changed'],
           ['session_margin','preflight_session_margin'], ['session_margin_reserved','preflight_session_margin_reserved'],
-          ['reply_changed','preflight_reply_changed'], ['block_time','preflight_block_time']
+          ['reply_changed','preflight_reply_changed'], ['block_time','preflight_block_time'], ['login_confirmation_required','preflight_login_confirmation_required']
         ]);
         const failureKey = status === 'not_started'
           ? (reasons.get(result.reason) ?? 'not_started')

@@ -575,6 +575,7 @@ await test('preflight codes are localized and arbitrary reason or historical mes
     ['clock_hold','preflight_clock_hold'],['previous_changed','preflight_previous_changed'],
     ['session_margin','preflight_session_margin'],['session_margin_reserved','preflight_session_margin_reserved'],
     ['reply_changed','preflight_reply_changed'],['block_time','preflight_block_time'],
+    ['login_confirmation_required','preflight_login_confirmation_required'],
     ['__proto__','not_started'],['PRIVATE_CANARY','not_started'],[undefined,'not_started']
   ]){
     await mount({confirmResult:{status:'not_started',reason,message:'Registro SMS pieno o oltre la soglia prudenziale di 100: invio bloccato'}});

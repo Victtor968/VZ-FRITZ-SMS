@@ -117,6 +117,7 @@ def main():
              "err.reason", "tests.test_panel_session.PanelSessionTests.test_preflight_reason_whitelist"),
             (panel, None, "public_row", "'controlsReplaced': sanitized", "'controlsReplaced': False",
              "tests.test_panel_session.PanelSessionTests.test_explicit_ledger_unavailable_and_normalization"),
+            (router, "RouterClient", "_login", "        self.before_login()\n        tree=await self._request('GET'", "        pass\n        tree=await self._request('GET'", "tests.test_polling_q02.PollingTests.test_foreground_post_block_prevents_automatic_login_after_deadline"),
             (router, "RouterClient", "_login", "        after_challenge()",
              "        self.on_block_clear()\n        after_challenge()",
              "tests.test_polling_q02.PollingTests.test_blocktime_ambiguous_never_sends_credentials_or_clears_pause"),

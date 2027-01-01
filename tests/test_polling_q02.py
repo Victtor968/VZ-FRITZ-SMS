@@ -87,11 +87,25 @@ class PollingTests(RealCorePanelTests):
         state = self.hass.data["vz_fritz_sms"]
         self.assertTrue(state["login_confirmation_required"])
         self.assertFalse(runtime.notify_entities[-1].available)
+        await self.hass.async_block_till_done()
+        self.assertEqual(len(list(self.entry.async_get_active_flows(self.hass, {"reauth"}))), 1)
+        from custom_components.vz_fritz_sms.diagnostics import async_get_config_entry_diagnostics
+        diag = await async_get_config_entry_diagnostics(self.hass, self.entry)
+        self.assertTrue(diag["login_confirmation_required"])
+        self.assertFalse(diag["polling_active"])
         state["poll_block_until"] = time.monotonic() - 1
         self.mock.mode = "normal"
         calls = len(self.mock.calls)
         with self.assertRaises(RouterLoginConfirmationRequired):
             await runtime.read_journal()
+        from custom_components.vz_fritz_sms.router import SendPreflightError
+        prior = await runtime.budget.status()
+        for _ in range(2):
+            with self.assertRaises(SendPreflightError) as caught:
+                await runtime.send_sms("Synthetic")
+            self.assertEqual(caught.exception.reason, "login_confirmation_required")
+        self.assertEqual(await runtime.budget.status(), prior)
+        self.assertEqual(len(list(self.entry.async_get_active_flows(self.hass, {"reauth"}))), 1)
         await runtime.poller.async_refresh()
         self.assertEqual(runtime.poller.stop_reason, "block_time")
         from custom_components.vz_fritz_sms.polling import JournalPoller
@@ -106,6 +120,48 @@ class PollingTests(RealCorePanelTests):
         self.assertTrue(state["login_confirmation_required"])
         self.assertEqual(len(self.mock.calls), calls)
         self.assertEqual((self.mock.sends, self.mock.deletes), ([], []))
+
+    async def test_manual_reconfigure_block_does_not_latch_healthy_runtime(self):
+        import time
+        from tests.test_protocol import SECRET
+        from custom_components.vz_fritz_sms.diagnostics import async_get_config_entry_diagnostics
+        await self.set_options(verified_send=True)
+        runtime = self.entry.runtime_data
+        state = self.hass.data["vz_fritz_sms"]
+        data = dict(self.entry.data)
+        self.mock.mode = "blocked_login_post"
+        manager = self.hass.config_entries.flow
+        form = await manager.async_init("vz_fritz_sms", context={"source": "reconfigure", "entry_id": self.entry.entry_id})
+        form = await manager.async_configure(form["flow_id"], {"host": data["host"], "certificate_sha256": data["certificate_sha256"]})
+        start = len(self.mock.calls)
+        result = await manager.async_configure(form["flow_id"], {"username": "synthetic", "password": "synthetic incorrect", "token": SECRET})
+        self.assertEqual(result["errors"], {"base": "cannot_connect"})
+        self.assertEqual(len([fields for path,fields in self.mock.calls[start:] if path == "/login_sid.lua" and "response" in fields]), 1)
+        self.assertFalse(state.get("login_confirmation_required", False))
+        self.assertGreater(state["poll_block_until"], time.monotonic())
+        self.assertEqual(dict(self.entry.data), data)
+        self.assertTrue(self.entry.options["verified_send"])
+        manager.async_abort(form["flow_id"])
+        self.mock.mode = "normal"
+        state["poll_block_until"] = time.monotonic() - 1
+        self.assertTrue(runtime.notify_entities[-1].available)
+        self.assertFalse((await async_get_config_entry_diagnostics(self.hass,self.entry))["login_confirmation_required"])
+        self.assertTrue(await runtime.read_journal())
+        self.assertEqual((self.mock.sends,self.mock.deletes),([],[]))
+
+    async def test_queued_setup_rejects_replaced_credentials_before_login(self):
+        client = self.entry.runtime_data.client
+        before = len(self.mock.calls)
+        async with client._lock:
+            task = asyncio.create_task(self.hass.config_entries.async_reload(self.entry.entry_id))
+            async with asyncio.timeout(5):
+                while not client._lock.pending:
+                    await asyncio.sleep(.01)
+            self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data,"username":"synthetic changed"})
+        await task
+        self.assertEqual(self.entry.state.value,"setup_retry")
+        self.assertEqual(len(self.mock.calls),before)
+        self.assertEqual((self.mock.sends,self.mock.deletes),([],[]))
 
     async def test_native_bounded_blocktime_with_polling_off_and_safe_recheck(self):
         import time

@@ -57,9 +57,11 @@ class RealCorePanelTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.session.close)
 
         def create(hass, data):
-            return RouterClient(base, bytes.fromhex(data["certificate_sha256"]), data["username"],
+            client = RouterClient(base, bytes.fromhex(data["certificate_sha256"]), data["username"],
                                 data["password"], data["token"], self.session,
                                 lock=integration._state(hass)["io_lock"])
+            integration._track_block_time(hass, client)
+            return client
 
         for module in (integration, config_flow):
             patcher = patch.object(module, "create_client", create)

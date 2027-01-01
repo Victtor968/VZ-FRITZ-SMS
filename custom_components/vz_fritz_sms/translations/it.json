@@ -78,6 +78,9 @@
     "notify_reply_changed": {
       "message": "Invio non iniziato: il messaggio di origine è cambiato. Aggiorna e ricontrolla. Un tentativo prenotato conta nella quota."
     },
+    "notify_login_confirmation_required": {
+      "message": "Invio non iniziato: completa la riautenticazione del router in Home Assistant. Nessun nuovo tentativo prenotato."
+    },
     "notify_block_time": {
       "message": "Invio non iniziato: il router ha richiesto una pausa di autenticazione. Un tentativo prenotato conta nella quota. Se l’accesso non è stato confermato, completa la riautenticazione manuale dopo lo sblocco."
     },
@@ -314,6 +317,7 @@
       "test_not_started_session_margin": "Invio non iniziato: tempo residuo della sessione insufficiente. Aggiorna e riconferma. Nessun tentativo prenotato nella quota.",
       "test_not_started_session_margin_reserved": "Invio non iniziato: tempo residuo della sessione insufficiente. Aggiorna e riconferma. Un tentativo prenotato conta nella quota.",
       "test_not_started_reply_changed": "Invio non iniziato: il messaggio di origine è cambiato. Aggiorna e ricontrolla. Un tentativo prenotato conta nella quota.",
+      "test_not_started_login_confirmation_required": "Invio non iniziato: completa la riautenticazione del router in Home Assistant. Nessun nuovo tentativo prenotato.",
       "test_not_started_block_time": "Invio non iniziato: il router ha richiesto una pausa di autenticazione. Un tentativo prenotato conta nella quota. Se l’accesso non è stato confermato, completa la riautenticazione manuale dopo lo sblocco."
     },
     "abort": {
@@ -356,6 +360,7 @@
       "manual_not_started_session_margin": "Invio non iniziato: tempo residuo della sessione insufficiente. Aggiorna e riconferma. Nessun tentativo prenotato nella quota.",
       "manual_not_started_session_margin_reserved": "Invio non iniziato: tempo residuo della sessione insufficiente. Aggiorna e riconferma. Un tentativo prenotato conta nella quota.",
       "manual_not_started_reply_changed": "Invio non iniziato: il messaggio di origine è cambiato. Aggiorna e ricontrolla. Un tentativo prenotato conta nella quota.",
+      "manual_not_started_login_confirmation_required": "Invio non iniziato: completa la riautenticazione del router in Home Assistant. Nessun nuovo tentativo prenotato.",
       "manual_not_started_block_time": "Invio non iniziato: il router ha richiesto una pausa di autenticazione. Un tentativo prenotato conta nella quota. Se l’accesso non è stato confermato, completa la riautenticazione manuale dopo lo sblocco.",
       "delete_result_store_unavailable": "Registro degli esiti non disponibile. Eliminati e verificati: {confirmed}. Incerti: {uncertain}. Non tentati: {remaining}. Controlla il registro locale prima di riprovare."
     }

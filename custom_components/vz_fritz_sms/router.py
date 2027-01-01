@@ -63,9 +63,9 @@ class RouterUnavailableError(RouterError):
 
 # Fixed local categories for translated diagnostics, never remote or user data.
 PreflightReason = Literal['other', 'connection', 'journal_full', 'journal_unavailable',
-                          'journal_unreadable', 'clock_hold', 'quota', 'quota_store', 'previous_changed', 'session_margin', 'session_margin_reserved', 'reply_changed', 'block_time']
+                          'journal_unreadable', 'clock_hold', 'quota', 'quota_store', 'previous_changed', 'session_margin', 'session_margin_reserved', 'reply_changed', 'block_time', 'login_confirmation_required']
 PREFLIGHT_REASONS = frozenset({'other', 'connection', 'journal_full', 'journal_unavailable', 'journal_unreadable',
-                               'clock_hold', 'quota', 'quota_store', 'previous_changed', 'session_margin', 'session_margin_reserved', 'reply_changed', 'block_time'})
+                               'clock_hold', 'quota', 'quota_store', 'previous_changed', 'session_margin', 'session_margin_reserved', 'reply_changed', 'block_time', 'login_confirmation_required'})
 
 
 class SendPreflightError(RouterError):
@@ -432,8 +432,8 @@ class RouterClient:
         async with self._lock:
             before_login()
             try:
-                await self._login()
-                await self._otp_info()
+                await self._login(guard=before_login)
+                await self._otp_info(guard=before_login)
             except RouterAuthError:
                 on_auth_error()
                 raise
@@ -651,6 +651,9 @@ class RouterClient:
         async with self._lock:
             try:
                 await _permit(guard, authorize, margin=SEND_MARGIN)  # Recheck after the I/O queue, before reservation.
+                self.before_login()
+            except RouterLoginConfirmationRequired:
+                raise SendPreflightError("Manual router access confirmation required", "login_confirmation_required") from None
             except SendPreflightError:
                 raise
             except RouterError as err:

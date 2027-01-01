@@ -78,6 +78,9 @@
     "notify_reply_changed": {
       "message": "Sending did not start: the original message changed. Refresh and review it again. One reserved attempt counts against quota."
     },
+    "notify_login_confirmation_required": {
+      "message": "Sending did not start: complete router reauthentication in Home Assistant. No new attempt was reserved."
+    },
     "notify_block_time": {
       "message": "Sending did not start: the router requested an authentication pause. One reserved attempt counts against quota. If access was not confirmed, complete manual reauthentication after clearance."
     },
@@ -314,6 +317,7 @@
       "test_not_started_session_margin": "Sending did not start: insufficient session time. Refresh and confirm again. No quota attempt was reserved.",
       "test_not_started_session_margin_reserved": "Sending did not start: insufficient session time. Refresh and confirm again. One reserved attempt counts against quota.",
       "test_not_started_reply_changed": "Sending did not start: the original message changed. Refresh and review it again. One reserved attempt counts against quota.",
+      "test_not_started_login_confirmation_required": "Sending did not start: complete router reauthentication in Home Assistant. No new attempt was reserved.",
       "test_not_started_block_time": "Sending did not start: the router requested an authentication pause. One reserved attempt counts against quota. If access was not confirmed, complete manual reauthentication after clearance."
     },
     "abort": {
@@ -356,6 +360,7 @@
       "manual_not_started_session_margin": "Sending did not start: insufficient session time. Refresh and confirm again. No quota attempt was reserved.",
       "manual_not_started_session_margin_reserved": "Sending did not start: insufficient session time. Refresh and confirm again. One reserved attempt counts against quota.",
       "manual_not_started_reply_changed": "Sending did not start: the original message changed. Refresh and review it again. One reserved attempt counts against quota.",
+      "manual_not_started_login_confirmation_required": "Sending did not start: complete router reauthentication in Home Assistant. No new attempt was reserved.",
       "manual_not_started_block_time": "Sending did not start: the router requested an authentication pause. One reserved attempt counts against quota. If access was not confirmed, complete manual reauthentication after clearance.",
       "delete_result_store_unavailable": "Outcome ledger unavailable. Deleted and verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}. Check the local ledger before trying again."
     }
