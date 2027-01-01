@@ -6,7 +6,7 @@
 
 Manage SMS on a supported mobile FRITZ!Box through Home Assistant. Read the journal on demand, search messages, send with explicit consent, selectively delete up to ten messages and use native Notify with a fixed authorized recipient.
 
-The stable version was physically tested on FRITZ!Box 6850 LTE with FRITZ!OS 8.25 and Raspberry Pi 4 running Core 2026.12.4. Other combinations are unverified. The stable native menus support Italian and English; its panel is Italian. The development panel follows the HA user language with English fallback. Q01 durable quota v3 and Q02 optional polling are under development. The integrated gate and hardware tests for incoming/unread direction, read side effects and authentication BlockTime remain outstanding.
+The stable version was physically tested on FRITZ!Box 6850 LTE with FRITZ!OS 8.25 and Raspberry Pi 4 running Core 2026.12.4. Other combinations are unverified. The stable native menus support Italian and English; its panel is Italian. The development panel follows the HA user language with English fallback. Q01 durable quota v3 and Q02 optional polling are under development. Polling observes incoming SMS in the background and emits an event for automations; it does not refresh the visible journal. Use **Load messages / Reload** to view the current journal. The integrated gate and hardware tests for incoming/unread direction, read side effects and authentication BlockTime remain outstanding.
 
 ![Synthetic illustration of the local HA–FRITZ!Box connection](docs/img/presentazione-sintetica.svg)
 

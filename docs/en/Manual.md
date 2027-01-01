@@ -55,6 +55,8 @@ Use admin action `vz_fritz_sms.delivery_status` to inspect the last attempt and 
 
 ## 7. Optional polling (development)
 
+**Why do messages not appear automatically?** Polling observes the journal in the background and emits an event for automations if it detects an incoming change after the initial baseline. It does not refresh the panel or automatically load message texts. To view messages, select **Load messages** or **Reload**. The panel does not need to be open for polling to work; this is neither a delivery guarantee nor an automatic visual alert.
+
 Keep Off until authorized hardware checks are completed. Enable reading and choose 15, 30 or 60 minutes (30 recommended). The first cycle and reload establish a baseline. The empty event `vz_fritz_sms_incoming_observed` may occur once per cycle; event timing may be recorded. Busy I/O takes priority, failures trigger backoff and authentication or BlockTime stops observation. A stopped poller remains stopped until explicit reload after reviewing the cause. A zero SID with positive BlockTime in the credential POST requires successful manual reauthentication before automatic logins resume in the current process. No event is guaranteed during downtime. Download integration diagnostics to inspect stable codes; do not share raw configuration. Firmware incoming/new unread direction, read effects and login load still require hardware verification. Observe naturally occurring SID/BlockTime results or simulate them in the LAB; do not deliberately cause a real lockout. [Detailed contract in English](../POLLING-SMS-Q02.md#english).
 
 ### Example: local notice when polling observes a change

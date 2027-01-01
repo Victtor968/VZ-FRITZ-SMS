@@ -80,6 +80,8 @@ Nel candidato di sviluppo la plancia usa la lingua del profilo HA (IT, EN, fallb
 
 ## 9. Polling e diagnosi (sviluppo)
 
+**Perché non vedo i messaggi caricarsi da soli?** Il polling osserva il registro in background e genera un evento per le automazioni quando rileva una variazione in ingresso dopo il primo ciclo di riferimento. Non aggiorna la plancia e non carica automaticamente i testi. Per consultare i messaggi premi **Carica messaggi** oppure **Ricarica**. Non serve tenere aperta la plancia affinché il polling funzioni; non è una garanzia di consegna o un avviso visivo automatico.
+
 Solo dopo la prova hardware autorizzata, in Impostazioni abilita lettura e scegli osservazione 15/30/60 minuti (30 consigliato); Off disattiva. Il primo ciclo stabilisce la baseline. L’evento `vz_fritz_sms_incoming_observed` è vuoto e non certifica nuovi SMS non letti; può essere registrato l’orario. Mancano ancora prove hardware direzione/new unread ed effetti smsList; le risposte SID/BlockTime vanno osservate naturalmente o simulate nel LAB, senza provocare un blocco reale. Nessun avviso garantito a HA spento. Dopo un arresto per BlockTime, autenticazione o saturazione, il polling resta fermo fino a reload esplicito dopo verifica della causa. Con SID zero e BlockTime positivo nel POST, la riautenticazione manuale riuscita è richiesta prima di riattivare gli accessi automatici nel processo corrente. Scarica diagnostica nativa per esaminare codici di stop; non condividere configurazioni o token. Usa `vz_fritz_sms.delivery_status` per l’ultimo esito e il tempo di attesa quota, senza testo o numero. Consulta [polling](POLLING-SMS-Q02.md), [quota](ROLLBACK-QUOTA-SMS.md) e [FAQ](FAQ.md).
 
 

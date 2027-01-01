@@ -12,6 +12,7 @@
 | Registro pieno | A 100, invio bloccato; oltre 100 usa il router nativo. Nessuna eliminazione automatica. |
 | Riautenticazione | Revoca verifica invio, manuale e cancellazione; test esplicito nuovo per riattivare invio. |
 | Quota bloccata | Conserva ledger e marker; attendi scadenza, consulta [rollback](ROLLBACK-QUOTA-SMS.md). |
+| Polling attivo ma registro non aggiornato | Comportamento previsto: osservazione in background ed evento per automazioni; premi Carica messaggi / Ricarica per consultare lo stato attuale. |
 | Polling senza eventi (sviluppo) | Baseline iniziale, lettura abilitata, intervallo e diagnostica; nessuna garanzia per periodo spento o direzione ignota. |
 | SMS di prova in italiano | Corpo fisso del test storico; i dati SMS non sono tradotti. |
 

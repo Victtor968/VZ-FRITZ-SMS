@@ -6,6 +6,8 @@ si attiva con un listener di runtime e non richiede una prima lettura del
 registro durante il setup. Il controllo di accesso del setup preesistente resta
 in vigore.
 
+Il polling non ricarica la plancia: genera un evento per le automazioni, senza testo o numero. Il registro visibile si aggiorna esclusivamente su richiesta mediante **Carica messaggi / Ricarica**; non occorre lasciare la plancia aperta.
+
 Il ciclo salta il lock I/O occupato o con richieste in coda e cede la priorità
 dopo ogni richiesta del ciclo di lettura, effettuando il logout se dispone di SID.
 Il budget temporale complessivo è 45 secondi, 30 per lettura e 15 riservati al
@@ -73,7 +75,7 @@ temporaneo dalla revoca certa. La classificazione prudenziale di un POST con SID
 
 ## English
 
-Incoming SMS observation is initially off and requires read permission.
+Incoming SMS observation is initially off and requires read permission. Background observation emits an automation event without message text or number; it does not automatically refresh the panel. Use **Load messages / Reload** to view the current journal. The panel does not need to be open.
 Choose 15, 30 (recommended), or 60 minutes in native settings. Each successful
 cycle may emit at most one empty `vz_fritz_sms_incoming_observed` event after
 the baseline; event timing may be visible on the bus and retained by Recorder.

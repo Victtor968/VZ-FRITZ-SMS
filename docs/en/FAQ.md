@@ -12,6 +12,7 @@
 | Full journal | Sending blocked at 100; above 100 use native router. No automatic deletion. |
 | Reauthentication | Revokes send verification, manual send and deletion. Sending requires a new single approved test. |
 | Quota blocked | Preserve ledger and markers, await expiry and follow [rollback](INSTALL.md#upgrade-rollback-and-removal). |
+| Polling enabled but journal not updated | Expected: background observation and an automation event; select Load messages / Reload to view the current journal. |
 | Polling with no events (development) | Check baseline, reading permission, interval and diagnostics; no guaranteed events during downtime or from unknown direction. |
 | Italian test SMS body | Fixed historical test text. SMS data is kept in its original language. |
 
