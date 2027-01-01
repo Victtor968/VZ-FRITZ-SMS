@@ -34,7 +34,16 @@ class VzSmsHost extends HTMLElement {
     }
     this.view.hass=value;this.view.panel=this._panel;this.updateMenu();this.updateDemo();this._loadOnOpen();
   }
-  set panel(value){this._panel=value;if(this.view)this.view.panel=value;this._loadOnOpen();}
+  set panel(value){
+    // HA may forward an equivalent JSON panel descriptor after the panel list
+    // is hydrated. Identity alone must not abort the current in-flight read.
+    if(this._panel===value)return;
+    if(this._panel && value){
+      try{if(JSON.stringify(this._panel)===JSON.stringify(value))return;}
+      catch{} // Non-JSON descriptors cannot prove equality: invalidate.
+    }
+    this._panel=value;if(this.view)this.view.panel=value;this._loadOnOpen();
+  }
   connectedCallback(){document.addEventListener("visibilitychange",this._onVisible);queueMicrotask(this._onVisible);}
   _loadOnOpen(){
     // One foreground read on opening this admin workspace. Never refresh on

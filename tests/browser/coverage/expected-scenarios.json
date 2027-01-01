@@ -12,6 +12,8 @@
   "host opens with exactly one automatic foreground read and no mutation",
   "hidden opening waits for visibility, expiry and ordinary updates never auto reload",
   "opening without panel metadata waits, revoked admin cannot auto read and failures never retry",
+  "equivalent HA panel metadata replay during cold load preserves one read; genuine change clears data",
+  "pending opening response cannot revive removed or revoked host; reattachment is a new opening",
   "host actual adapter and demo synthetic toggle",
   "multiple delete preview contains hidden selection and mock success",
   "selection cap ten and deselection",
