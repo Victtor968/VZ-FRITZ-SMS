@@ -13,6 +13,30 @@ class PollingTests(RealCorePanelTests):
         await self.start_frontend()
         await self.configure()
 
+    async def test_native_failed_listener_setup_retires_partial_poller(self):
+        from custom_components.vz_fritz_sms.polling import JournalPoller
+        partial = []
+        def fail_listener(poller, callback, *args, **kwargs):
+            partial.append(poller)
+            raise RuntimeError("synthetic listener registration failure")
+        with patch.object(JournalPoller, "async_add_listener", autospec=True, side_effect=fail_listener):
+            await self.set_options(poll_interval="15")
+        self.assertEqual(len(partial), 1)
+        failed = partial[0]
+        self.assertFalse(failed.runtime.active)
+        self.assertTrue(failed.stopped)
+        self.assertEqual(failed.stop_reason, "retired")
+        self.assertIsNone(failed.remove_listener)
+        self.assertIsNone(failed.task)
+        calls = len(self.mock.calls)
+        await failed.async_refresh()
+        self.assertEqual(len(self.mock.calls), calls)
+        self.assertEqual((self.mock.sends, self.mock.deletes), ([], []))
+        await self.hass.config_entries.async_reload(self.entry.entry_id)
+        self.assertEqual(self.entry.state.value, "loaded")
+        self.assertIsNot(self.entry.runtime_data.poller, failed)
+        self.assertTrue(self.entry.runtime_data.active)
+
     async def test_native_polling_baseline_dedup_reload_and_lock(self):
         self.assertIsNone(self.entry.runtime_data.poller)
         await self.set_options(poll_interval="30")
