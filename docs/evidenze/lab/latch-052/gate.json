@@ -1,0 +1,83 @@
+{
+  "commit": "98055bd03329e72a36e3c94fdb417f9bd5887a5d",
+  "core": "2026.12.4",
+  "core_image": "sha256:c3df3045f5b54ba0d889fe0f584284fb0c0feb249e2cfd93c1908e831d6cbfea",
+  "docker_network": "none",
+  "python_scenarios": 360,
+  "runtime_scenarios": 7,
+  "mutations": 30,
+  "python_coverage": {
+    "statements": 2406,
+    "branches": 784,
+    "missing_lines": 0,
+    "missing_branches": 0,
+    "excluded_lines": 0,
+    "partial_branches": 0
+  },
+  "js_coverage": {
+    "pass": 113,
+    "fail": 0,
+    "errors": [],
+    "summary": {
+      "lines": {
+        "total": 858,
+        "covered": 858,
+        "skipped": 0,
+        "pct": 100
+      },
+      "statements": {
+        "total": 1211,
+        "covered": 1211,
+        "skipped": 0,
+        "pct": 100
+      },
+      "functions": {
+        "total": 170,
+        "covered": 170,
+        "skipped": 0,
+        "pct": 100
+      },
+      "branches": {
+        "total": 951,
+        "covered": 951,
+        "skipped": 0,
+        "pct": 100
+      },
+      "branchesTrue": {
+        "total": 0,
+        "covered": 0,
+        "skipped": 0,
+        "pct": "Unknown"
+      }
+    }
+  },
+  "hassfest_invalid": 0,
+  "native_keys_per_locale": 206,
+  "targeted_core_scenarios": 4,
+  "example_variants_passed": 2,
+  "exits": {
+    "gate-dot.log": 0,
+    "gate-js.log": 0,
+    "gate-hassfest.log": 0,
+    "gate-targeted.log": 0
+  },
+  "shutdown_warnings": 0,
+  "logs": {
+    "gate-dot.log": {
+      "sha256": "f0515c89c9a147764fdcb0984c8fc29e0fbe31a1099044afbce03ea19492001f",
+      "size": 68881
+    },
+    "gate-js.log": {
+      "sha256": "83d654484801c3e7d2dd31856d54e7c6d086dcf771b4ca10b5241e89ec9ca929",
+      "size": 9018
+    },
+    "gate-hassfest.log": {
+      "sha256": "0bc0835f55e66bebd85786bfc79e477e6c0a138c538a1a5dd8b501aa4cce82d3",
+      "size": 1003
+    },
+    "gate-targeted.log": {
+      "sha256": "654a1da4470de805bed3465283fd86de3d397f423fc1c6f1673c92b57f149d62",
+      "size": 2100
+    }
+  }
+}
