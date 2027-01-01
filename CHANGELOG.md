@@ -1,9 +1,9 @@
 # Changelog
 
-## 0.5.2 — Candidato di collaudo
+## 0.5.2 — Rilascio nell’ambito collaudato
 
 - Quota persistente con profili Prudente e Domotica, finestre mobili e disponibilità in base alla quota effettiva; conservazione dell’età dimostrata delle prenotazioni dopo riavvii.
-- Osservazione automatica facoltativa degli SMS in arrivo, evento senza contenuto per automazioni, intervalli 15/30/60 minuti; registro della plancia caricato all’apertura visibile, poi aggiornabile su richiesta.
+- Osservazione automatica facoltativa e sperimentale degli SMS in arrivo, evento senza contenuto per automazioni, intervalli 15/30/60 minuti; registro della plancia caricato all’apertura visibile, poi aggiornabile su richiesta.
 - Localizzazione della plancia e delle funzioni native in italiano e inglese, con fallback inglese; manuale bilingue e diagnostica degli esiti.
 - Nessun invio automatico di prova, retry o cancellazione automatica. Consensi e quota restano controllati dal backend; guida al ripristino del ledger inclusa.
 

@@ -2,13 +2,13 @@
 
 [English](README.en.md) · [Italiano](README.md)
 
-**Stato:** stabile v0.5.0; RC1 v0.5.1; candidato 0.5.2 in verifica, con quota persistente, osservazione automatica facoltativa e localizzazione integrata.
+**Stato:** [v0.5.2](https://github.com/Victtor968/VZ-FRITZ-SMS/releases/tag/v0.5.2), con quota persistente, osservazione automatica facoltativa (sperimentale) e localizzazione integrata.
 
 [![Acceptance CI](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/workflows/acceptance.yml/badge.svg?branch=main)](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/workflows/acceptance.yml)
 
 Stato delle verifiche automatiche su GitHub: [CI e risultati](docs/CI.md). Il badge riguarda le verifiche di main e non sostituisce il collaudo fisico.
 
-**Evidenza storica 0.5.1 RC1:** [Riesame Council CI-01](docs/COUNCIL-CI01.md), correzione e [candidato 0.5.1 RC1](https://github.com/Victtor968/VZ-FRITZ-SMS/releases/tag/v0.5.1-rc.1) collaudato dal LAB e installato sul Raspberry. [Rapporto aggiornamento](docs/COLLAUDO-0.5.1-RC1-RASPBERRY.md). La versione stabile distribuibile resta 0.5.0; questo ramo documenta 0.5.2 candidato. Per 0.5.0 usa il manuale del tag corrispondente; plancia in italiano e limite 1/min, 5/ora.
+**Evidenza storica 0.5.1 RC1:** [Riesame Council CI-01](docs/COUNCIL-CI01.md), correzione e [candidato 0.5.1 RC1](https://github.com/Victtor968/VZ-FRITZ-SMS/releases/tag/v0.5.1-rc.1) collaudato dal LAB e installato sul Raspberry. [Rapporto aggiornamento](docs/COLLAUDO-0.5.1-RC1-RASPBERRY.md). Per le versioni storiche usa il manuale del tag corrispondente; v0.5.0 aveva plancia in italiano e limite 1/min, 5/ora.
 
 Gestisci gli SMS del tuo FRITZ!Box con connessione mobile direttamente da Home Assistant: consulta, cerca, invia e cancella messaggi selezionati. Usa Notify per avvisi da automazioni e script senza un servizio SMS cloud separato.
 
@@ -61,6 +61,10 @@ Se il progetto ti è utile, puoi lasciargli una ⭐ su [GitHub](https://github.c
 ## Sicurezza e privacy
 
 L'account dedicato deve poter configurare il FRITZ!Box da LAN: sul firmware verificato il permesso Impostazioni implica anche Telefonia e Smart Home. Non è un account SMS-only. Password e TOTP restano nella configurazione locale HA: proteggi e cifra i backup. Disabilita accesso remoto, NAS e VPN; non aprire porte pubbliche. Non condividere QR TOTP, password, certificati privati, numeri o SMS. L'integrazione non salva testo ricevuto in sensori; le normali azioni e automazioni HA possono registrare il testo *in uscita* in Recorder o tracce. Un esito accettato dal router non equivale a consegna. Per un esito incerto, controlla il router e il telefono, senza ritentare automaticamente. Le automazioni HA possono saltare Notify indisponibile senza errore; quota ordinaria esaurita dà errore. Non usare questa come unica via per avvisi critici. Vedi [ripristino quota](docs/ROLLBACK-QUOTA-SMS.md).
+
+## Verifica v0.5.2
+
+[Risultati CI del codice](docs/CI.md#verifica-del-codice-052): 385 test Python, sette scenari Core e 119 scenari JavaScript, copertura misurata 100% su istruzioni e rami Python e su istruzioni, rami, funzioni e linee JavaScript. Su Raspberry Pi 4 reale, due aperture consecutive della plancia hanno caricato il registro senza intervento; invio manuale dalla plancia e ricezione sul telefono sono stati verificati dal proprietario su iPhone fisico. Spook non segnalava anomalie attive. Il polling è sperimentale: sul router reale un SMS di prova da iPhone è arrivato alle 16:16; alle 16:28:55 il bus Core ha ricevuto l’evento locale con dati vuoti senza ricarica manuale. Gli effetti sullo stato di lettura e gli altri modelli restano da verificare. Vedi [limiti](docs/POLLING-SMS-Q02.md).
 
 ## Come è stato sviluppato e collaudato (evidenze storiche v0.5.0)
 

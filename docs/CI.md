@@ -31,3 +31,17 @@ Il primo gate LAB e il collaudo reale restano evidenze distinte. Vedi [rapporto 
 ## Correzione CI-01 e lacuna TZ: nuovo gate
 
 Il [Council CI-01](COUNCIL-CI01.md) ha analizzato l'insufficiente diversità degli ambienti nel precedente LAB, la geometria dipendente dai font, e una seconda lacuna relativa alla copertura della data civile in UTC. Il candidato `d2e895904242d2ae47935ee2cd435ab11e6835b9` passa [tutti e tre i job CI](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/runs/53110496551): 309+7 Python/Core e 100/100 JS indipendentemente su Linux e macOS, 100% di tutte le metriche, zero contatori mancanti. Il nuovo scenario font ampio e il nuovo scenario DST in contesti Europe/Rome e UTC non cambiano le soglie o l'inventario dei 98 test esistenti. Main contiene lo sviluppo candidato; installare la release stabile dal tag, non da main.
+
+
+## Verifica del codice 0.5.2
+
+1 gennaio 2027, commit `8c49b018a803a54adb3ac5b63c10d88055e3d309`, [run 53153082518](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/runs/53153082518): tutti e tre i job con esito positivo (Core ARM64, JavaScript Linux e macOS).
+
+| Verifica | Esito |
+|---|---|
+| Python | 385/385, 2571/2571 istruzioni, 852/852 rami |
+| Runtime Core | 7/7 |
+| JavaScript | 119/119, 1232/1232 istruzioni, 970/970 rami, 173/173 funzioni, 867/867 linee |
+| Copertura | 100% di tutte le metriche misurate, nessuna esclusione opportunistica |
+
+Collaudo LAB separato: 36 prove di mutazione e verifica responsive su Core effettivo con dati sintetici. Il collaudo fisico del candidato in configurazione documentata ha confermato il caricamento all’apertura, invio manuale dalla plancia su iPhone e ricezione sul telefono. Prova fisica distinta: il 1 gennaio 2027, SMS di prova in ingresso alle 16:16, evento spontaneo `vz_fritz_sms_incoming_observed` alle 16:28:55 CET (origine LOCAL, `data: {}`) sul Core reale, prima di ricaricare il registro. Dopo la ricarica, il registro confermava il messaggio ricevuto. Intervallo configurato 15 minuti; non è garanzia di latenza, stato non letto o consegna. La copertura non attesta compatibilità con ogni firmware o disponibilità critica.
