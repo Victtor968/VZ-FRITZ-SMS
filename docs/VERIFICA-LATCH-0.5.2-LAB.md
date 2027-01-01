@@ -1,6 +1,6 @@
 # Verifica dei rilievi N1/N2 · 0.5.2-dev.0 · 1 gennaio 2027
 
-**Candidato LAB; non stabile e non ancora collaudato sul Raspberry.** Coordinatore Dot; proprietario Vittorio Zacca. Revisione sorgente verificata `98055bd03329e72a36e3c94fdb417f9bd5887a5d`.
+**Candidato non stabile; primo collaudo Raspberry in sola lettura avviato.** Vedi [collaudo hardware in corso](COLLAUDO-0.5.2-RASPBERRY.md). Coordinatore Dot; proprietario Vittorio Zacca. Revisione sorgente verificata `98055bd03329e72a36e3c94fdb417f9bd5887a5d`.
 
 ## Origine dei rilievi e contributi
 
@@ -17,7 +17,7 @@ Commit `51f19fbbb3e66af81a3a6f4793f30f50bee70ca0` (codice/suite), `d508bbd0287b5
 - Chromium: **113/113** scenari, 100% linee, istruzioni, funzioni e rami, zero skipped. JS e cataloghi byte-identici tra d508bbd e 98055bd (correzione solo fixture Python). Hassfest ufficiale offline: 0 integrazioni non valide; 206 chiavi native per lingua e 194 chiavi plancia. [Evidenza strutturata con hash dei log locali](evidenze/lab/latch-052/gate.json).
 - Esempio incoming italiano e inglese: entrambe le versioni OFF all'avvio, evento estraneo ignorato, due eventi vuoti simulati producono due chiamate locali e una sola notifica con ID fisso, OFF niente nuova notifica, zero invii SMS e comandi di allarme. Vedi [guida polling](POLLING-SMS-Q02.md). È una verifica sintattica/funzionale su Core reale del collegamento event→persistent_notification, **non** ricezione hardware o polling reale.
 
-Comandi eseguiti: `python -m tests.check_native_i18n`, `python -m coverage run --branch --source=custom_components.vz_fritz_sms -m tests.acceptance_unittest`, sette `tests/check_*_runtime.py` coverage append, `python -m tests.check_sms_q01_mutations`, `python -m coverage report --fail-under=100`, `python -m coverage json` con raw missing/excluded/partial zero, `python -m tests.check_incoming_demo_example`, `npm test`, Hassfest offline. I log interi restano nel LAB locale, hash/pubblicazione delle verifiche riproducibili nel repository e nella CI, non contengono credenziali reali. Il nuovo riesame indipendente è in corso.
+Comandi eseguiti: `python -m tests.check_native_i18n`, `python -m coverage run --branch --source=custom_components.vz_fritz_sms -m tests.acceptance_unittest`, sette `tests/check_*_runtime.py` coverage append, `python -m tests.check_sms_q01_mutations`, `python -m coverage report --fail-under=100`, `python -m coverage json` con raw missing/excluded/partial zero, `python -m tests.check_incoming_demo_example`, `npm test`, Hassfest offline. I log interi restano nel LAB locale, hash/pubblicazione delle verifiche riproducibili nel repository e nella CI, non contengono credenziali reali. Il [riesame indipendente finale di Claude](evidenze/lab/latch-052/98055bd-claude.md) conferma N1, N2 e P3-1 chiusi: zero nuovi P0/P1/P2, GO LAB e hardware controllato con riserve. È solo revisione statica, non collaudo o giudizio finale sul rilascio.
 
 ## Evidenze grafiche sintetiche
 
