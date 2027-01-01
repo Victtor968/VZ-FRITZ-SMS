@@ -82,6 +82,7 @@
   "specific preflight reason stays visible with safe text and no automatic retry",
   "unknown direction filter is explicit, conditional and never grants deletion",
   "compact cancellation at mobile width, dismiss restores focus and preserves selection",
+  "wide theme fonts preserve compact selection, readable filters and safe cancellation",
   "old cancel dismiss cannot hide a critical replacement or revive expired data",
   "short view fills viewport and multi deletion instruction remains visible before scrolling",
   "same millisecond ISO chronology preserves microseconds and nanoseconds across offsets",

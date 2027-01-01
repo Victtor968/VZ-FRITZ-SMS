@@ -328,10 +328,18 @@ dialog .notice {margin:0}
 @media (max-width:480px) {
   header .actions {width:100%}
   header .actions button {flex:1; padding:8px}
+  /* Preserve room for the selection count and full filter labels across system fonts. */
+  .selection {grid-template-columns:minmax(0,1fr) minmax(44px,45%)}
+  .filters {display:flex;flex-wrap:wrap}
+  .filters button {flex:1 1 auto;max-width:100%;overflow-wrap:break-word}
 }
 @container vz (max-width:480px) {
   header .actions {width:100%}
   header .actions button {flex:1; padding:8px}
+  /* Preserve room for the selection count and full filter labels across system fonts. */
+  .selection {grid-template-columns:minmax(0,1fr) minmax(44px,45%)}
+  .filters {display:flex;flex-wrap:wrap}
+  .filters button {flex:1 1 auto;max-width:100%;overflow-wrap:break-word}
 }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}

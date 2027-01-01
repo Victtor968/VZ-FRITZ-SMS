@@ -62,9 +62,13 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   javascript-browser:
-    name: JavaScript + Chromium functional acceptance
+    name: JavaScript + Chromium functional acceptance (${{ matrix.os }})
     if: github.event.repository.private == false
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
       run:
@@ -82,12 +86,18 @@ jobs:
           node --version
           npm --version
           npm ci --ignore-scripts --no-audit --no-fund
-          npx --no-install playwright install --with-deps chromium
+          if [ "$RUNNER_OS" = Linux ]; then
+            npx --no-install playwright install --with-deps chromium
+          else
+            npx --no-install playwright install chromium
+          fi
+          echo "CHROME_BIN=$(node -p "require('playwright').chromium.executablePath()")" >> "$GITHUB_ENV"
+          echo "Runner: $RUNNER_OS $RUNNER_ARCH"
       - name: Full JavaScript acceptance
         run: |
           set -euo pipefail
           npm test
-          node -e 'const r=require("./output/functional-results.json"); for(const k of ["lines","statements","functions","branches"]){const x=r.summary[k]; if(x.total<=0 || x.covered!==x.total || x.skipped!==0) throw Error("Incomplete "+k); } console.log(JSON.stringify({scenarios:r.results.length,coverage:r.summary},null,2));' | tee "$RUNNER_TEMP/js-coverage.log"
+          node -e 'const r=require("./output/functional-results.json"); for(const k of ["lines","statements","functions","branches"]){const x=r.summary[k]; if(x.total<=0 || x.covered!==x.total || x.skipped!==0) throw Error("Incomplete "+k); } console.log(JSON.stringify({platform:process.platform,browserVersion:r.browserVersion,scenarios:r.results.length,coverage:r.summary},null,2));' | tee "$RUNNER_TEMP/js-coverage.log"
           {
             echo '### JavaScript browser acceptance: PASS'
             echo 'Actual instrumented frontend, headless Chromium and synthetic adapter (not a physical iPhone test).'
