@@ -64,7 +64,8 @@ class SetupAuthentication(unittest.IsolatedAsyncioTestCase):
 
     async def test_cancelled_setup_revokes_before_logout(self):
         self.entry.options={'verified_send':False,'enable_delete':True,'enable_manual_send':True}
-        async def denied_then_cancel(*,on_auth_error):
+        async def denied_then_cancel(*,on_auth_error,before_login):
+            before_login()
             on_auth_error();raise asyncio.CancelledError()
         self.client.check.side_effect=denied_then_cancel
         with patch.object(integration,'create_client',return_value=self.client):

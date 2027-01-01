@@ -61,7 +61,9 @@ class StaleSetup(unittest.IsolatedAsyncioTestCase):
     make_entry=lf.LifecycleRegressions.make_entry
 
     async def test_changed_during_check_cannot_publish_old_client(self):
-        async def changed(*,on_auth_error):self.entry.data={**self.entry.data,'enable_read':False}
+        async def changed(*,on_auth_error,before_login):
+            before_login()
+            self.entry.data={**self.entry.data,'enable_read':False}
         self.client.check.side_effect=changed
         with patch.object(integration,'create_client',return_value=self.client):
             with self.assertRaises(ConfigEntryNotReady):await integration.async_setup_entry(self.hass,self.entry)

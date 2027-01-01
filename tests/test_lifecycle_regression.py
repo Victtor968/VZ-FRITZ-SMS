@@ -102,7 +102,8 @@ class LifecycleRegressions(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(controller.enabled)
 
     async def test_detached_entry_denial_cannot_revoke(self):
-        async def detached(*,on_auth_error):
+        async def detached(*,on_auth_error,before_login):
+            before_login()
             self.hass.config_entries.async_get_entry.return_value = None
             on_auth_error()
             raise RouterAuthError('denied')

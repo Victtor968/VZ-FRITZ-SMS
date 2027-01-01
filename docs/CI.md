@@ -41,8 +41,9 @@ Il [Council CI-01](COUNCIL-CI01.md) ha analizzato l'insufficiente diversità deg
 Seconda iterazione: inventario di 344 scenari, inclusi tutti i 330 ID del
 candidato precedente, e sette script runtime Core. Il gate richiede 100%
 statement e branch, zero esclusioni, 19 mutazioni (15 precedenti e quattro
-nuove) e il gate browser. Il manifest fissa pyotp==2.10.0 alla versione
-effettivamente verificata dalla CI nell'immagine pinned. Qualsiasi aggiornamento
+nuove) e il gate browser. Il manifest dichiara il minimo pyotp>=2.10.0, come richiesto da Hassfest
+per una dipendenza gestita da Core. La CI verifica esattamente pyotp 2.10.0
+nell'immagine pinned. Qualsiasi aggiornamento
 di PyOTP richiede nuova verifica del contratto TOTP e della compatibilità Core;
 il pin ufficiale CI resta invariato. Il referto distingue l'esecuzione offline
 dal gate Docker, demandato a Dot per il vincolo sul socket.
