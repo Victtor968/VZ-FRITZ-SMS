@@ -138,8 +138,17 @@ def main():
         # Recompile in memory, then use the real module globals (including the
         # original error classes). The candidate files are never altered.
         namespace = vars(module).copy()
-        exec(compile(source.replace(before, after), module.__file__, "exec"), namespace)
         owner = getattr(module, cls) if cls else module
+        if cls is None:
+            # Re-executing a whole integration module can register a second
+            # ConfigFlow class in Core's global registry. Compile only the
+            # selected standalone function, preserving its real globals below.
+            function_source = inspect.getsource(getattr(owner, method))
+            if function_source.count(before) != 1:
+                raise SystemExit("Mutation anchor not in standalone function: " + before)
+            exec(compile(function_source.replace(before, after), module.__file__, "exec"), namespace)
+        else:
+            exec(compile(source.replace(before, after), module.__file__, "exec"), namespace)
         replacement = inspect.unwrap(getattr(namespace[cls], method) if cls else namespace[method])
         mutant = types.FunctionType(replacement.__code__, vars(module), method,
                                     replacement.__defaults__, replacement.__closure__)
