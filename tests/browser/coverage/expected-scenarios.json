@@ -23,6 +23,7 @@
   "dialog keyboard escape and focus cycles",
   "host routes every adapter method and revokes disconnected actor",
   "date formats and invalid calendars and offsets",
+  "civil timestamp DST gap is rejected in Europe Rome but valid in UTC",
   "prior uncertain deletion requires reload and explicit review acknowledgement",
   "retained uncertain deletion requires separate preview review and explicit deletion consent",
   "retained uncertain deletion confirms only once with both independent consents",

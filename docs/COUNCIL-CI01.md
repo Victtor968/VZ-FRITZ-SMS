@@ -30,3 +30,17 @@ Misura preventiva: GitHub CI con runner standard Linux e macOS e versione Chromi
 - [Home Assistant Core 2026.12.4](https://github.com/home-assistant/core/releases/tag/2026.12.4): ultima stabile verificata mediante API ufficiale il 1 gennaio 2027; il gate LAB usa il digest identico a quello già approvato.
 
 Nessun accesso alla rete domestica, nessun SMS reale, nessuna modifica al Raspberry o al tag stabile.
+
+## Seconda lacuna emersa con la nuova matrice
+
+Run [53109639958](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/runs/53109639958) e [53110052029](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/runs/53110052029): 99/99 scenari UI passati nei job completati, ma 1 istruzione e 1 ramo non coperti quando il browser usa UTC. Il contatore grezzo ha identificato `vz-sms-panel.js:73–74`: validazione round-trip di data civile locale (gap ora legale). Non è una regressione CSS né un errore funzionale dimostrato.
+
+Il test precedente includeva 29/03/2026 02:30, ma validità e copertura implicitamente dipendevano dalla zona dell'host. La nuova prova usa due contesti Chromium distinti, `Europe/Rome` e `UTC`, e asserisce l'ordine esatto dei messaggi reali sintetici, inclusi il gap e timestamp con offset. In Italia quel momento civile non esiste, in UTC è valido. Il ramo non è coperto da una forzatura del codice: le misure sono prese dai browser che eseguono il test con asserzioni e un inventario strumentato identico. Un mutante locale che rimuove il rifiuto della data DST non supera la nuova prova. La produzione non è modificata in questa fase: l'intervento riguarda il test.
+
+Fonti: [ECMAScript 2026, Numbers and Dates](https://tc39.es/ecma262/2026/multipage/numbers-and-dates.html), [Playwright BrowserContext timezone](https://playwright.dev/docs/emulation).
+
+## Verifica diretta sulla versione stabile più recente di HA
+
+Core 2026.12.4, verificata release ufficiale; simulatore Docker 8132 con rete interna, accesso solo loopback. Backup del frontend precedente, riavvio del solo LAB, 18/18 file corrispondenti al candidato. Nel nuovo documento è stato accertato il CSS aggiornato (la vecchia scheda SPA manteneva il modulo precedente in memoria prima del nuovo caricamento). A 320×568: barra selezione 58,796875 px, notifica 50 px, nessun overflow, tutti i target ≥44 px. A 390×844: barra 55 px, notifica 50 px, selezione conservata, tutti i target ≥44 px. Anteprima con consenso non selezionato e pulsante definitivo disabilitato, annullamento, chiusura notifica e ricarica: 12 SMS sintetici ancora presenti, nessuna conferma. Schermata osservata direttamente in Chrome sul Mac, non su iPhone fisico.
+
+Gate locale successivo al primo candidato: 309/309 Python, 7/7 Core, 100% (1988 istruzioni, 666 rami), 99/99 JS, 100% in tutte le metriche. Mutazioni separate: CSS originale e riduzione dei target a 40 px entrambe fanno fallire il nuovo test responsive. Ulteriore scenario TZ in verifica CI.

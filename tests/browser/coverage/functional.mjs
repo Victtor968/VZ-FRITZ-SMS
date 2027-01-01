@@ -35,7 +35,7 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || (fs.existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : chromium.executablePath()),headless:true,args:['--disable-background-networking','--no-first-run','--disable-sync','--disable-component-update']});
 const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});await ctx.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
 const page=await ctx.newPage();await page.goto(origin);await page.waitForFunction(()=>window.lab?.mount);
-const results=[];const errors=[];const browserVersion=browser.version();const partial=process.argv.includes('--partial');
+const results=[];const errors=[];const browserVersion=browser.version();const timezoneCoverage=[];const partial=process.argv.includes('--partial');
 if(partial!==Boolean(process.env.ONLY_TEST)){await browser.close();server.close();throw new Error('ONLY_TEST requires explicit --partial; full gate cannot be filtered');}page.on('pageerror',e=>errors.push(String(e)));
 const btn=n=>page.getByRole('button',{name:n,exact:true});
 const txt=n=>page.getByText(n,{exact:true});
@@ -71,6 +71,40 @@ await test('TTL clears a detached panel and realm identities',async()=>{await mo
 await test('dialog keyboard escape and focus cycles',async()=>{await mount();await load();await compose();await btn('Rivedi SMS').click();let dlg=page.getByRole('dialog');await dlg.waitFor();await page.waitForFunction(()=>lab.panel.shadowRoot.activeElement?.textContent==='Annulla');await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>lab.panel.shadowRoot.activeElement?.getAttribute('tabindex')),'0');await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>lab.panel.shadowRoot.activeElement?.type),'checkbox');await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>lab.panel.shadowRoot.activeElement?.getAttribute('tabindex')),'0');await page.keyboard.press('Shift+Tab');assert.match(await page.evaluate(()=>lab.panel.shadowRoot.activeElement.textContent),/Annulla/);await page.keyboard.press('Escape');assert.equal(await dlg.count(),0);assert.equal((await calls()).filter(x=>x[0]==='confirmSend').length,0)});
 await test('host routes every adapter method and revokes disconnected actor',async()=>{await page.evaluate(()=>lab.mountHost());await page.evaluate(async()=>{let a=lab.host.view.adapter;await a.prepareSend({recipient:'+39000000000',text:'synthetic',replyKey:null});await a.confirmSend({token:'a'.repeat(32),confirm:true});await a.prepareDelete({keys:['k']});await a.confirmDelete({token:'a'.repeat(32),confirm:true});await a.cancel({token:'a'.repeat(32)});});let seen=(await calls()).filter(x=>x[0]==='ws').map(x=>x[1]);assert.deepEqual(seen,['vz_fritz_sms/panel_prepare_send','vz_fritz_sms/panel_confirm_send','vz_fritz_sms/panel_prepare_delete','vz_fritz_sms/panel_confirm_delete','vz_fritz_sms/panel_cancel']);let denied=await page.evaluate(async()=>{let a=lab.host.view.adapter;lab.host.hass={...lab.hass,user:{id:'test',is_admin:false}};try{await a.load();return false}catch{return true}});assert.equal(denied,true)});
 await test('date formats and invalid calendars and offsets',async()=>{const make=(key,date)=>({key,direction:'incoming',sender:'LAB',recipient:'',date,text:key});const list=[make('bad calendar','2026-02-31T10:00:00Z'),make('bad offset','2026-12-31T10:00:00+29:00'),make('UTC instant','2026-12-31T12:00:00Z'),make('offset earlier','2026-12-31T12:00:00+02:00'),make('local midnight','01.01.26'),make('bad local daylight','29/03/2026 02:30'),make('no date','')];await mount({rows:list});await load();let r=await rows();assert.match(r[0],/UTC instant/);assert.match(r[1],/offset earlier/);assert.match(r.at(-1),/no date/);assert.equal(r.length,list.length)});
+
+await test('civil timestamp DST gap is rejected in Europe Rome but valid in UTC',async()=>{
+  const make=(key,date)=>({key,direction:'incoming',sender:'LAB',recipient:'',date,text:key});
+  // Real browser contexts with explicit IANA zones; no date monkeypatching.
+  const input=[make('gap','29/03/2026 02:30'),make('before','2026-03-28T23:00:00Z'),make('later','2026-03-29T04:00:00Z'),make('anchor','2026-03-29T01:00:00Z'),make('valid civil','29/03/2026 03:30')];
+  for(const [zone,expected] of [
+    ['Europe/Rome',['later','valid civil','anchor','before','gap']],
+    ['UTC',['later','valid civil','gap','anchor','before']]
+  ]){
+    const c=await browser.newContext({timezoneId:zone,viewport:{width:390,height:844},serviceWorkers:'block'});
+    try{
+      await c.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+      const pg=await c.newPage();
+      pg.on('pageerror',e=>errors.push(zone+': '+String(e)));
+      await pg.goto(origin);
+      await pg.waitForFunction(()=>window.lab?.mount);
+      assert.equal(await pg.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone),zone);
+      await pg.evaluate(rows=>lab.mount({rows}),input);
+      await pg.getByRole('button',{name:'Carica messaggi',exact:true}).click();
+      await pg.waitForFunction(()=>lab.panel._loaded);
+      assert.deepEqual(await pg.evaluate(()=>[...lab.panel.shadowRoot.querySelectorAll('.message-row .snippet')].map(e=>e.textContent)),expected);
+      assert.deepEqual(await pg.evaluate(()=>lab.calls.map(x=>x[0])),['load']);
+      // Merge the executed counters from these successfully asserted real contexts,
+      // instrumented by the same run and same source digest as the main page.
+      const cov=await pg.evaluate(()=>window.__coverage__);
+      const zero=JSON.parse(fs.readFileSync(path.join(dir,'coverage-zero.json')));
+      assert.deepEqual(Object.keys(cov).sort(),Object.keys(zero).sort());
+      for(const name of Object.keys(zero)){
+        for(const map of ['statementMap','fnMap','branchMap'])assert.deepEqual(cov[name][map],zero[name][map]);
+      }
+      timezoneCoverage.push(cov);
+    }finally{await c.close()}
+  }
+});
 await test('prior uncertain deletion requires reload and explicit review acknowledgement',async()=>{await mount({previous:{status:'uncertain',confirmed:0,uncertain:1,remaining:1}});await load();assert.equal(await btn('Nuovo SMS').isDisabled(),true);let review=page.getByRole('checkbox',{name:/Ho verificato/});assert.equal(await review.count(),1);await review.check();let button=page.getByRole('button',{name:/Dichiaro|Ho verificato|Conferma controllo/});if(await button.count()===0)button=panel().locator('.notice').getByRole('button').last();assert.equal(await button.isEnabled(),true);await button.click();assert.equal(await btn('Nuovo SMS').isEnabled(),true)});
 await test('retained uncertain deletion requires separate preview review and explicit deletion consent',async()=>{
  const state={status:'uncertain',confirmed:0,uncertain:1,remaining:1};
@@ -359,4 +393,4 @@ for (const width of [320,390]) {
   });
 }
 const map=createCoverageMap(JSON.parse(fs.readFileSync(path.join(dir,'coverage-zero.json'))));
-const frameCoverage=await page.evaluate(()=>lab.frameCoverage||null);if(frameCoverage)map.merge(frameCoverage);map.merge(await page.evaluate(()=>window.__coverage__||{}));const summary=map.getCoverageSummary().data;fs.writeFileSync(path.join(dir,partial?'partial-coverage.json':'functional-coverage.json'),JSON.stringify(map.toJSON(),null,2));fs.writeFileSync(path.join(dir,partial?'partial-results.json':'functional-results.json'),JSON.stringify({partial,browserVersion,results,errors,summary},null,2));console.log(JSON.stringify({pass:results.filter(x=>x.pass).length,fail:results.filter(x=>!x.pass).length,errors,summary}));await browser.close();server.close();if(!results.length||results.some(x=>!x.pass)||errors.length||(!partial&&['statements','functions','branches'].some(k=>summary[k].covered!==summary[k].total)))process.exitCode=1;
+const frameCoverage=await page.evaluate(()=>lab.frameCoverage||null);if(frameCoverage)map.merge(frameCoverage);map.merge(await page.evaluate(()=>window.__coverage__||{}));for(const cov of timezoneCoverage)map.merge(cov);const summary=map.getCoverageSummary().data;fs.writeFileSync(path.join(dir,partial?'partial-coverage.json':'functional-coverage.json'),JSON.stringify(map.toJSON(),null,2));fs.writeFileSync(path.join(dir,partial?'partial-results.json':'functional-results.json'),JSON.stringify({partial,browserVersion,results,errors,summary},null,2));console.log(JSON.stringify({pass:results.filter(x=>x.pass).length,fail:results.filter(x=>!x.pass).length,errors,summary}));await browser.close();server.close();if(!results.length||results.some(x=>!x.pass)||errors.length||(!partial&&['statements','functions','branches'].some(k=>summary[k].covered!==summary[k].total)))process.exitCode=1;
