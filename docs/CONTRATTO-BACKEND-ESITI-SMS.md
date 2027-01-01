@@ -58,4 +58,4 @@ Notify nativo non richiede alcuna conferma e non dipende da `review_outcome`. La
 
 - `review_outcome` non è uno storico. Alla prenotazione successiva il registro elimina le righe uscite dalla finestra di 24 ore (o precedenti a un'attesa dell'orologio conclusa): un esito incerto così vecchio non compare più.
 - Un valore diverso da `uncertain` non certifica che in passato non ci siano stati esiti incerti, né la consegna. `router_accepted` significa solo accettato dal router.
-- Nessuna migrazione: schema e righe SQLite sono invariati.
+- La migrazione allo schema v3 mantiene ID ed esiti e avvia un’attesa prudenziale di 24 ore.

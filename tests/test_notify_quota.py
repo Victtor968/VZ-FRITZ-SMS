@@ -106,7 +106,10 @@ class NotifyQuota(fixtures.RealCorePanelTests):
 
     def assert_blocked_without_timer(self):
         self.assertEqual(self.state(), "unavailable")
-        self.assertEqual(self.timers(), [])
+        if self.runtime.is_current() and self.runtime.quota_status == "store_error":
+            self.assert_held(900)
+        else:
+            self.assertEqual(self.timers(), [])
 
     async def until(self, condition):
         async with asyncio.timeout(5):
@@ -167,8 +170,9 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         old, = self.timers()
         self.advance(1)
         self.wall += 7200
-        await self.until(lambda: self.timers() and self.timers() != [old])
-        self.assert_held(86400)
+        await self.until(lambda: self.state() != "unavailable")
+        self.assert_available()
+        self.assertTrue(old.cancelled() or old not in self.timers())
         self.assertEqual(len(self.mock.sends), 1)
 
     async def test_store_lost_at_expiry_stays_unavailable(self):
@@ -176,8 +180,7 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         await self.hold_with_one_second_left()
         self.store.write_bytes(b"bad sqlite")
         with self.assertLogs(integration.__name__, "WARNING"):
-            await self.until(lambda: not self.timers() and not self.runtime._quota_lock.locked()
-                             and self.runtime._cancel_hold is None)
+            await self.until(lambda: self.runtime.quota_status == "store_error" and not self.runtime._quota_lock.locked())
         self.assert_blocked_without_timer()
 
     # Outcomes -----------------------------------------------------------------
@@ -310,6 +313,25 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         await self.status()
         self.assert_available()
         self.assertEqual(len(self.mock.sends), 1)
+
+    async def test_store_repair_local_timer_recovers_without_router(self):
+        await self.verified_with_clock()
+        good = self.store.read_bytes()
+        self.store.write_bytes(b"bad sqlite")
+        real_timer = integration.async_call_later
+        def short_timer(hass, delay, job):
+            self.assertEqual(delay, 900)
+            return real_timer(hass, 1, job)
+        with patch.object(integration, "async_call_later", side_effect=short_timer):
+            with self.assertRaises(HomeAssistantError):
+                await self.status()
+        self.assertEqual(self.runtime.quota_status, "store_error")
+        await self.assert_native_call_is_skipped()
+        calls = len(self.mock.calls)
+        self.store.write_bytes(good)
+        await self.until(lambda: self.runtime.quota_status == "clear")
+        self.assert_available()
+        self.assertEqual(len(self.mock.calls), calls)
 
     async def test_rate_limit_is_an_explicit_error_not_a_hold(self):
         await self.verified_with_clock()

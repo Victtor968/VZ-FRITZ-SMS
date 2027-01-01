@@ -6,6 +6,7 @@ tests, with a synthetic Linux boot ID. It is not the acceptance gate.
 """
 import argparse
 import importlib
+import inspect
 from pathlib import Path
 import sys
 import types
@@ -70,8 +71,8 @@ def main():
     additional = (
         (budget, "AttemptBudget", "_reserve", "fetchone()[0]>=daily:",
          "fetchone()[0]>=daily+1:", "tests.test_budget.BudgetTests.test_daily_boundaries_and_profile_changes"),
-        (budget, "AttemptBudget", "_check_files", "self._integrity_lost=True",
-         "self._integrity_lost=False", "tests.test_budget.BudgetTests.test_unknown_profile_and_hot_loss_latch"),
+        (budget, "AttemptBudget", "_check_files", "not self.marker.exists():\n            self._integrity_lost=True",
+         "not self.marker.exists():\n            self._integrity_lost=False", "tests.test_budget.BudgetTests.test_unknown_profile_and_hot_loss_latch"),
         (router, "RouterClient", "send_sms",
          "await _permit(guard, authorize, margin=SEND_MARGIN)  # Recheck after the I/O queue, before reservation.",
          "pass",
@@ -87,6 +88,12 @@ def main():
         (router, "RouterClient", "send_sms", "type(attempt) is not int", "not isinstance(attempt, int)",
          "tests.test_reservation_policy.ReservationPolicy.test_cancelled_invalid_reservation_never_settles_another_id"),
     )
+    additional += (
+        (budget, "AttemptBudget", "_observe", "snapshot!=self._witness",
+         "False", "tests.test_clock_guard.ClockGuard.test_hot_restore_state_regression_blocks_settlement"),
+        (budget, "AttemptBudget", "_guard_clock", "hold if mono<hold else 0",
+         "mono+_CLOCK_HOLD", "tests.test_clock_guard.ClockGuard.test_forward_jump_during_hold_restarts_the_hold"),
+    )
     cases = [(*case, test) for case in mutations] + [(*case[:5], [case[5]]) for case in additional]
     for module, cls, method, before, after, selected in cases:
         source = Path(module.__file__).read_text()
@@ -96,10 +103,12 @@ def main():
         # original error classes). The candidate files are never altered.
         namespace = vars(module).copy()
         exec(compile(source.replace(before, after), module.__file__, "exec"), namespace)
-        replacement = getattr(namespace[cls], method)
+        replacement = inspect.unwrap(getattr(namespace[cls], method))
         mutant = types.FunctionType(replacement.__code__, vars(module), method,
                                     replacement.__defaults__, replacement.__closure__)
         mutant.__kwdefaults__ = replacement.__kwdefaults__
+        if hasattr(getattr(getattr(module, cls), method), "__wrapped__"):
+            mutant = budget._serialized(mutant)
         with patch.object(getattr(module, cls), method, mutant):
             result = run_tests(selected, boot_override)
         if not result.failures or result.errors or result.skipped:

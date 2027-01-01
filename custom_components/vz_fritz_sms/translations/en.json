@@ -62,14 +62,15 @@
     "step": {
       "settings": {
         "title": "SMS features and recipient",
-        "description": "Change enabled features and recipient without replacing credentials or reconfiguring the router. No SMS will be sent. Changing the number or re-enabling requires a new manual test.",
+        "description": "Change enabled features and recipient without replacing credentials or reconfiguring the router. No SMS will be sent. Changing the number or re-enabling requires a new manual test. Changing profiles preserves quota history. Migration and host restart may require a 24-hour wait. Polling requires reading permission and emits an empty event per cycle with new SMS; event timing may be recorded.",
         "data": {
           "enable_read": "Read SMS journal",
           "enable_send": "Enable SMS sending",
           "target": "Recipient (required if sending is enabled)",
           "enable_delete": "Allow selective deletion (experimental, read required)",
           "enable_manual_send": "Allow manual send to confirmed recipient (separate from Notify)",
-          "quota_profile": "SMS quota profile"
+          "quota_profile": "SMS quota profile",
+          "poll_interval": "Incoming SMS observation"
         }
       },
       "init": {
@@ -190,10 +191,11 @@
       "test_not_started_journal_unavailable": "Test not started: no SMS was sent. The router did not provide the SMS journal. Close and reopen verification.",
       "test_not_started_journal_unreadable": "Test not started: no SMS was sent. The SMS journal format was not recognized.",
       "test_not_started_clock_hold": "Test not started: no SMS was sent. Safety wait after a clock change, restart or migration (up to 24 hours).",
-      "test_not_started_quota": "Sending did not start: quota reached. Wait at least one minute and until the rolling one-hour and 24-hour windows allow sending.",
+      "test_not_started_quota": "Sending did not start: quota reached. Wait at least one minute and until the rolling one-hour and 24-hour windows allow sending. No SMS was sent.",
       "test_not_started_quota_store": "Test not started: no SMS was sent. The local quota ledger is unavailable or invalid.",
       "test_not_started_previous_changed": "Test not started: no SMS was sent. The previous outcome changed: reopen verification and check it again.",
-      "invalid_quota_profile": "Select a valid quota profile."
+      "invalid_quota_profile": "Select a valid quota profile.",
+      "invalid_poll_interval": "Select a valid interval."
     },
     "abort": {
       "journal_closed": "Journal closed, no text saved.",
@@ -239,6 +241,14 @@
       "options": {
         "prudente": "Cautious (1/min, 5/h, 20/24h)",
         "domotica": "Home automation (1/min, 12/h, 30/24h)"
+      }
+    },
+    "poll_interval": {
+      "options": {
+        "off": "Off",
+        "15": "15 min",
+        "30": "30 min (recommended)",
+        "60": "60 min"
       }
     }
   }

@@ -28,3 +28,18 @@ Un backup storico non garantisce il rispetto della quota, perché può omettere 
 In Core 2026.12.4 isolato, su dati sintetici: creazione di un tentativo con codice 0.5.0 originale, migrazione al nuovo schema e attesa di 60 minuti, rifiuto delle operazioni di quota dal vecchio codice sul database v2 con impronte dei file invariate, backup v1 ancora leggibile. I test attraversano inoltre il capodanno senza azzerare né il limite al minuto né quello nell'ora. Il test di cambio identità di avvio fallisce quando viene rimosso il controllo nel sorgente, e passa nel candidato. Non sono prove su un FRITZ!Box reale.
 
 Aggiornamento del 1 gennaio 2027: la migrazione con tre tentativi storici e l’attesa naturale di 60 minuti sono state osservate anche sul Raspberry reale. Dopo la scadenza, i tre nuovi invii autorizzati e i ledger integri sono stati documentati nel [rapporto LAB](RAPPORTO-LAB.md).
+
+
+## SMS-Q02 (sviluppo)
+
+Il processo conserva un testimone volatile del ledger, composto dalla sequenza
+SQLite e da un digest di righe e guardia orologio. Le osservazioni e gli
+aggiornamenti sono serializzati e verificati prima di prenotazione e settlement.
+Il ripristino a caldo di uno storico precedente blocca le operazioni, anche se
+il file è formalmente valido. Il digest non viene esportato.
+
+Un ripristino integrale seguito da riavvio Core sullo stesso boot può risultare
+indistinguibile dal normale stato persistito. Il test di regressione documenta
+esplicitamente questa possibilità. Serve un testimone indipendente dal backup
+per una soluzione completa. Resta obbligatoria la procedura di attesa prudenziale
+di almeno 24 ore in caso di ripristino con storico incerto.

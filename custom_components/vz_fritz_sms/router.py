@@ -21,6 +21,15 @@ _LOGGER = logging.getLogger(__name__)
 class RouterError(RuntimeError):
     """Safe user-facing error; no remote response or secrets."""
 
+class RouterBlockTimeError(RouterError):
+    """The router requested an authentication pause."""
+
+    def __init__(self, message, block_time):
+        super().__init__(message)
+        # Malformed durations cannot establish a safe retry time.
+        self.seconds = int(block_time) if re.fullmatch(r"[0-9]{1,10}", block_time) else float("inf")
+
+
 class JournalCapacityError(RouterError):
     """The journal is larger than the managed size: no partial snapshot is ever used."""
 
@@ -305,13 +314,15 @@ class RouterClient:
         self._sid=None
         tree=await self._request('GET','login_sid.lua',params={'version':'2'},xml=True)
         if tree.findtext('BlockTime','0')!='0':
-            raise RouterError('Router temporaneamente blocca gli accessi')
+            raise RouterBlockTimeError('Router temporaneamente blocca gli accessi',tree.findtext('BlockTime','0'))
         challenge=tree.findtext('Challenge','')
         response=await asyncio.to_thread(challenge_response,challenge,self.password)
         await _permit(guard, authorize)
         tree=await self._request('POST','login_sid.lua',data={'version':'2','username':self.username,'response':response},xml=True)
         sid = tree.findtext('SID')
-        if tree.tag != 'SessionInfo' or len(tree.findall('SID')) != 1 or tree.findtext('BlockTime','0') != '0':
+        if tree.findtext('BlockTime','0')!='0':
+            raise RouterBlockTimeError('Risposta di accesso non verificabile',tree.findtext('BlockTime','0'))
+        if tree.tag != 'SessionInfo' or len(tree.findall('SID')) != 1:
             raise RouterError('Risposta di accesso non verificabile')
         if sid == '0000000000000000':
             raise RouterAuthError('Accesso router negato')
@@ -384,6 +395,29 @@ class RouterClient:
             if oversize is not None:
                 raise oversize
             return msgs
+
+    async def poll_journal(self, *, guard, on_auth_error):
+        """Skip queued I/O; at most 30 seconds plus bounded protected logout."""
+        if self._lock.locked() or any(not waiter.cancelled() for waiter in (self._lock._waiters or ())):
+            return None
+        async with self._lock:
+            try:
+                async with asyncio.timeout(30):
+                    await self._login(guard)
+                    await self._otp_info(guard)
+                    guard()
+                    reply=await self._post('data.lua',{'page':'smsList'})
+                    try:
+                        messages=journal_fields(reply['data']['smsListData']['messages'])
+                    except (KeyError,TypeError):
+                        raise RouterError('Registro SMS non disponibile') from None
+            except RouterAuthError:
+                on_auth_error()
+                raise
+            finally:
+                await self._logout_locked()
+            guard()
+            return messages
 
     async def _delete_journal_index(self,guard,authorize=None):
         await _permit(guard, authorize)

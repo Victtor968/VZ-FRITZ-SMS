@@ -62,14 +62,15 @@
     "step": {
       "settings": {
         "title": "Funzioni e destinatario SMS",
-        "description": "Modifica le abilitazioni e il destinatario senza cambiare password o riconfigurare il router. Non verranno inviati SMS. Se cambi numero o riattivi l’invio sarà necessario ripetere il test.",
+        "description": "Modifica le abilitazioni e il destinatario senza cambiare password o riconfigurare il router. Non verranno inviati SMS. Se cambi numero o riattivi l’invio sarà necessario ripetere il test. La quota non si azzera cambiando profilo. Migrazione e riavvio host possono imporre 24 ore di attesa. Il polling richiede lettura abilitata e genera un evento senza contenuto per ciclo con nuovi SMS; l’orario può essere registrato.",
         "data": {
           "enable_read": "Leggi registro SMS",
           "enable_send": "Consenti invio SMS",
           "target": "Numero destinatario (obbligatorio se invio attivo)",
           "enable_delete": "Consenti cancellazione selettiva (sperimentale, richiede lettura)",
           "enable_manual_send": "Consenti invio manuale a numero confermato (separato da Notify)",
-          "quota_profile": "Profilo quota SMS"
+          "quota_profile": "Profilo quota SMS",
+          "poll_interval": "Osservazione SMS in arrivo"
         }
       },
       "init": {
@@ -190,10 +191,11 @@
       "test_not_started_journal_unavailable": "Test non iniziato: nessun SMS inviato. Il router non ha fornito il registro SMS. Chiudi e riapri la verifica.",
       "test_not_started_journal_unreadable": "Test non iniziato: nessun SMS inviato. Il formato del registro SMS non è riconosciuto.",
       "test_not_started_clock_hold": "Test non iniziato: nessun SMS inviato. Attesa prudenziale dopo variazione dell’orologio, riavvio o migrazione (fino a 24 ore).",
-      "test_not_started_quota": "Invio non iniziato: quota raggiunta. Attendi almeno un minuto e la scadenza delle finestre mobili di un’ora e 24 ore.",
+      "test_not_started_quota": "Invio non iniziato: quota raggiunta. Attendi almeno un minuto e la scadenza delle finestre mobili di un’ora e 24 ore. Nessun SMS inviato.",
       "test_not_started_quota_store": "Test non iniziato: nessun SMS inviato. Il registro locale della quota non è disponibile o non è valido.",
       "test_not_started_previous_changed": "Test non iniziato: nessun SMS inviato. L’esito precedente è cambiato: riapri la verifica e ricontrollalo.",
-      "invalid_quota_profile": "Seleziona un profilo quota valido."
+      "invalid_quota_profile": "Seleziona un profilo quota valido.",
+      "invalid_poll_interval": "Seleziona un intervallo valido."
     },
     "abort": {
       "journal_closed": "Registro chiuso, nessun testo salvato.",
@@ -239,6 +241,14 @@
       "options": {
         "prudente": "Prudente (1/min, 5/h, 20/24h)",
         "domotica": "Domotica (1/min, 12/h, 30/24h)"
+      }
+    },
+    "poll_interval": {
+      "options": {
+        "off": "Disattivato",
+        "15": "15 min",
+        "30": "30 min (consigliato)",
+        "60": "60 min"
       }
     }
   }

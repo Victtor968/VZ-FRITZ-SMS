@@ -12,3 +12,12 @@ Nel laboratorio, il pulsante **Sirena dimostrativa SMS** rappresenta una entità
 ## Adattare l'esempio
 
 Il file [alarm-demo.yaml](../examples/alarm-demo.yaml) è un esempio opzionale di package Home Assistant. Può essere copiato e adattato sostituendo l'entità Notify con quella della propria integrazione. Non è installato automaticamente in produzione e non va collegato all'allarme reale senza una verifica della propria configurazione. Prima di attivare l'invio su un router reale, verificare destinatario autorizzato, quota, costi e consenso dell'amministratore. Non usare dati sensibili o segreti nel testo: le automazioni e i servizi nativi di Home Assistant possono registrarli nelle proprie tracce.
+
+## SMS-Q02
+
+Anche un tentativo fallito prima del login consuma quota. Router spento,
+tentativi ripetuti o chiamate Notify autorizzate possono esaurire la quota
+comune (Prudente 5/ora e 20/24h; Domotica 12/ora e 30/24h).
+Una notifica non disponibile può essere saltata dal dispatcher Core.
+Prevedere un canale indipendente con controllo dello stato, come illustrato
+in [Disponibilità Notify](NOTIFY-DISPONIBILITA-QUOTA.md).

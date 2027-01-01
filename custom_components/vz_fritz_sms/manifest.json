@@ -1,6 +1,11 @@
 {
   "domain": "vz_fritz_sms",
   "name": "VZ FRITZ!Box SMS (LAB)",
+  "after_dependencies": [
+    "frontend",
+    "http",
+    "websocket_api"
+  ],
   "codeowners": [
     "@Victtor968"
   ],
@@ -9,12 +14,7 @@
   "integration_type": "device",
   "iot_class": "local_polling",
   "requirements": [
-    "pyotp==2.10.0"
+    "pyotp>=2.10.0"
   ],
-  "version": "0.5.1",
-  "after_dependencies": [
-    "frontend",
-    "http",
-    "websocket_api"
-  ]
+  "version": "0.5.1"
 }

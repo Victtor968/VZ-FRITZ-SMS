@@ -21,7 +21,7 @@ import voluptuous as vol
 
 from .budget import AttemptBudget, DeletionLedger
 from .const import (DOMAIN, CONF_FINGERPRINT, CONF_ENABLE_READ, CONF_ENABLE_SEND, CONF_ENABLE_DELETE, CONF_ENABLE_MANUAL_SEND,
-                    CONF_VERIFIED_SEND, SERVICE_STATUS, CONF_QUOTA_PROFILE)
+                    CONF_VERIFIED_SEND, SERVICE_STATUS, CONF_QUOTA_PROFILE, CONF_POLL_INTERVAL, POLL_INTERVALS)
 from .router import RouterClient, RouterError, RouterAuthError, SendPreflightError, validate_host, validate_pin, validate_target, validate_credentials, _finish_locked
 
 _LOGGER=logging.getLogger(__name__)
@@ -32,7 +32,7 @@ CONFIG_SCHEMA=cv.config_entry_only_config_schema(DOMAIN)
 def settings(entry: ConfigEntry) -> dict:
     """Only explicitly permitted options override defaults, never credentials."""
     return {**entry.data, **{k:v for k,v in entry.options.items() if k in
-                           (CONF_ENABLE_READ, CONF_ENABLE_SEND, CONF_ENABLE_DELETE, CONF_ENABLE_MANUAL_SEND, CONF_TARGET, CONF_VERIFIED_SEND, CONF_QUOTA_PROFILE)}}
+                           (CONF_ENABLE_READ, CONF_ENABLE_SEND, CONF_ENABLE_DELETE, CONF_ENABLE_MANUAL_SEND, CONF_TARGET, CONF_VERIFIED_SEND, CONF_QUOTA_PROFILE, CONF_POLL_INTERVAL)}}
 
 
 def create_client(hass: HomeAssistant, data: dict) -> RouterClient:
@@ -83,9 +83,11 @@ class Runtime:
         # Last known local quota state; unknown is unavailable. Display only:
         # budget.reserve() alone authorizes an attempt.
         self.quota_available=False
+        self.quota_status="unknown"
         self._quota_lock=asyncio.Lock()
         self._cancel_hold=None
         self._retired=False
+        self.poller=None
         # Forwarded entities are not operational until setup fully succeeds.
         self.active = False
 
@@ -124,10 +126,12 @@ class Runtime:
         if self._retired:
             return  # A read finishing after revocation cannot arm or publish.
         self._drop_hold_timer()
-        if hold:
-            self._cancel_hold=async_call_later(self.hass,hold,HassJob(self.refresh_quota,'vz_fritz_sms quota hold',cancel_on_shutdown=True))
+        status="store_error" if hold is None else "clock_hold" if hold else "clear"
+        if hold is None or hold:
+            self._cancel_hold=async_call_later(self.hass,hold if hold else 900,HassJob(self.refresh_quota,'vz_fritz_sms quota hold',cancel_on_shutdown=True))
         available=hold==0
-        if available!=self.quota_available:
+        if available!=self.quota_available or status!=self.quota_status:
+            self.quota_status=status
             self.quota_available=available
             self._refresh_entities()
 
@@ -140,10 +144,12 @@ class Runtime:
         """Recompute after setup, an outcome or the end of a hold; never periodic."""
         if self._retired or not self.notify_entities:
             return
+        previous=self.quota_status
         try:
             await self.clock_hold_seconds()
         except RouterError as err:
-            _LOGGER.warning('Notify SMS non disponibile: %s',err)
+            if previous!="store_error":
+                _LOGGER.warning('Notify SMS non disponibile: %s',err)
 
     def guard(self, kind: str) -> None:
         if not self.is_current():
@@ -175,6 +181,8 @@ class Runtime:
         self._retired=True
         self.quota_available=False
         self._drop_hold_timer()
+        if self.poller is not None:
+            self.poller.stop()
         controller=getattr(self.hass,'data',{}).get(DOMAIN,{}).get('panel_controller')
         if controller is not None:controller.retire_runtime(self)
         self._refresh_entities()
@@ -183,6 +191,12 @@ class Runtime:
         if self._auth_invalidated or not self.matches_generation():
             raise ConfigEntryNotReady('Configurazione SMS cambiata durante il caricamento')
         self.active=True
+        cfg=settings(self.entry)
+        interval=cfg.get(CONF_POLL_INTERVAL,"off")
+        if cfg.get(CONF_ENABLE_READ) is True and interval in POLL_INTERVALS[1:]:
+            from .polling import JournalPoller
+            self.poller=JournalPoller(self,int(interval))
+            self.poller.start()
         self._refresh_entities()
 
     def invalidate_auth(self, hass: HomeAssistant) -> None:
@@ -355,6 +369,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             for k in (CONF_ENABLE_READ,CONF_ENABLE_SEND,CONF_ENABLE_DELETE,CONF_ENABLE_MANUAL_SEND,CONF_VERIFIED_SEND):
                 if k in cfg and type(cfg[k]) is not bool:
                     raise RouterError("Configurazione SMS non valida")
+            interval=cfg.get(CONF_POLL_INTERVAL,"off")
+            if interval not in POLL_INTERVALS or (interval!="off" and cfg.get(CONF_ENABLE_READ) is not True):
+                raise RouterError("invalid_poll_interval")
             if cfg.get(CONF_ENABLE_SEND):validate_target(cfg.get(CONF_TARGET))
             try:
                 client=create_client(hass,data_copy)

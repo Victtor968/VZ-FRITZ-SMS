@@ -7,3 +7,5 @@ CONF_ENABLE_MANUAL_SEND = "enable_manual_send"
 CONF_VERIFIED_SEND = "verified_send"
 SERVICE_STATUS = "delivery_status"
 CONF_QUOTA_PROFILE = "quota_profile"
+CONF_POLL_INTERVAL = "poll_interval"
+POLL_INTERVALS = ("off", "15", "30", "60")

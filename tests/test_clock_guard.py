@@ -38,13 +38,19 @@ class ClockGuard(unittest.TestCase):
   self.assertEqual(before,self.rows())
   self.advance(1);self.assertEqual(self.settled(),2)
  def test_forward_jump_during_hold_restarts_the_hold(self):
-  self.settled();before=self.rows();self.wall+=3600
-  with self.assertRaisesRegex(RouterError,'Variazione'):self.budget()._reserve()
-  self.advance(3500);self.wall+=3600
-  with self.assertRaisesRegex(RouterError,'Variazione'):self.budget()._reserve()
-  self.advance(86399)
-  with self.assertRaisesRegex(RouterError,'attesa prudenziale'):self.budget()._reserve()
-  self.assertEqual(before,self.rows());self.advance(1);self.assertEqual(self.settled(),2)
+  for drift in (3600,-3600):
+   with self.subTest(drift=drift):
+    for p in self.path.parent.iterdir():p.unlink()
+    self.wall=10000.;self.mono=1000.
+    self.settled();before=self.rows();self.wall+=3600
+    with self.assertRaisesRegex(RouterError,'Variazione'):self.budget()._reserve()
+    self.advance(3500);self.wall+=drift
+    with self.assertRaisesRegex(RouterError,'attesa prudenziale'):self.budget()._reserve()
+    self.assertEqual(self.budget()._clock_hold_seconds(),82900)
+    self.advance(82900-1)
+    with self.assertRaisesRegex(RouterError,'attesa prudenziale'):self.budget()._reserve()
+    self.assertEqual(before,self.rows());self.advance(1)
+    self.assertEqual(self.settled(),2)
  def test_small_wall_adjustment_cannot_count_as_elapsed_seconds(self):
   self.settled();before=self.rows()
   self.wall+=65;self.mono+=55
@@ -153,9 +159,10 @@ class ClockGuard(unittest.TestCase):
    db.execute("CREATE TABLE attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, state TEXT NOT NULL CHECK(state IN ('reserved','not_started','uncertain','router_accepted')))")
   self.assertEqual(b._clock_hold_seconds(),86400)
   with closing(sqlite3.connect(self.path)) as db,db:db.execute("INSERT INTO attempts(at,state) VALUES(9000,'not_started')")
-  self.assertEqual(b._clock_hold_seconds(),86400)
+  with self.assertRaisesRegex(RouterError,'Integrità'):b._clock_hold_seconds()
+  self.assertEqual(self.budget()._clock_hold_seconds(),86400)
   self.path.write_bytes(b'bad sqlite')
-  with self.assertRaisesRegex(RouterError,'non disponibile'):b._clock_hold_seconds()
+  with self.assertRaisesRegex(RouterError,'non disponibile'):self.budget()._clock_hold_seconds()
  def test_clock_status_invalid_clock_fails_closed(self):
   self.settled();before=self.rows();self.mono=float('nan')
   with self.assertRaisesRegex(RouterError,'Orologio quota SMS non valido'):self.budget()._clock_hold_seconds()
@@ -218,5 +225,28 @@ class ClockGuard(unittest.TestCase):
   self.advance(60)
   with self.assertRaisesRegex(RouterError,'limite orario'):self.budget()._reserve()
   self.assertEqual(self.rows(),prior)
+
+ def test_hot_restore_id_regression_and_restart_limit(self):
+  b=self.budget()
+  b._settle(b._reserve(),'not_started')
+  older=self.path.read_bytes()
+  self.advance(60)
+  b._settle(b._reserve(),'not_started')
+  self.path.write_bytes(older)
+  self.advance(60)
+  with self.assertRaisesRegex(RouterError,'Integrità'):b._reserve()
+  with self.assertRaisesRegex(RouterError,'Integrità'):b._settle(2,'not_started')
+  # A complete backup after a Core restart has no independent witness.
+  restarted=self.budget()
+  self.assertEqual(restarted._reserve(),2)
+
+ def test_hot_restore_state_regression_blocks_settlement(self):
+  b=self.budget()
+  ident=b._reserve()
+  older=self.path.read_bytes()
+  b._settle(ident,'router_accepted')
+  self.path.write_bytes(older)
+  with self.assertRaisesRegex(RouterError,'Integrità'):b._settle(ident,'not_started')
+  self.assertEqual(self.rows()[0][2],'reserved')
 
 if __name__=='__main__':unittest.main()

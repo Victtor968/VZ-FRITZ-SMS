@@ -150,13 +150,19 @@ class FlowCases(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(invalid["errors"], {"target": "invalid_recipient"})
         invalid_profile = await self.flow.async_step_settings(dict(flags, target=TARGET, quota_profile=[]))
         self.assertEqual(invalid_profile["errors"], {"quota_profile": "invalid_quota_profile"})
+        for interval in ("5","30",[],True):
+            invalid_poll = await self.flow.async_step_settings(dict(flags,target=TARGET,poll_interval=interval))
+            self.assertEqual(invalid_poll["errors"], {"poll_interval":"invalid_poll_interval"})
+        for interval in ("15","30","60"):
+            enabled = await self.flow.async_step_settings(dict(flags,target=TARGET,enable_read=True,poll_interval=interval))
+            self.assertEqual(enabled["data"]["poll_interval"],interval)
         self.entry.modified_at += 1
         stale = await self.flow.async_step_settings(dict(flags, target=TARGET))
         self.assertEqual(stale["reason"], "configuration_changed")
         await self.flow.async_step_settings()
         result = await self.flow.async_step_settings(dict(flags, enable_send=False, target="",
                                                           enable_manual_send=True, enable_delete=True, quota_profile="domotica"))
-        self.assertEqual(result["data"], dict(quota_profile="domotica", enable_read=False, enable_send=False, target="",
+        self.assertEqual(result["data"], dict(quota_profile="domotica", poll_interval="off", enable_read=False, enable_send=False, target="",
                                               enable_manual_send=False, enable_delete=False, verified_send=False))
         self.no_writes()
 

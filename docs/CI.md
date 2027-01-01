@@ -35,3 +35,12 @@ Il primo gate LAB e il collaudo reale restano evidenze distinte. Vedi [rapporto 
 ## Correzione CI-01 e lacuna TZ: nuovo gate
 
 Il [Council CI-01](COUNCIL-CI01.md) ha analizzato l'insufficiente diversità degli ambienti nel precedente LAB, la geometria dipendente dai font, e una seconda lacuna relativa alla copertura della data civile in UTC. Il candidato `d2e895904242d2ae47935ee2cd435ab11e6835b9` passa [tutti e tre i job CI](https://github.com/Victtor968/VZ-FRITZ-SMS/actions/runs/53110496551): 309+7 Python/Core e 100/100 JS indipendentemente su Linux e macOS, 100% di tutte le metriche, zero contatori mancanti. Il nuovo scenario font ampio e il nuovo scenario DST in contesti Europe/Rome e UTC non cambiano le soglie o l'inventario dei 98 test esistenti. Main contiene lo sviluppo candidato; installare la release stabile dal tag, non da main.
+
+## SMS-Q02 (sviluppo locale)
+
+Inventario previsto 330 scenari, inclusi tutti i 325 ID originali, e sette
+script runtime Core. Il gate resta integrale e richiede 100% statement e branch,
+zero esclusioni, 15 mutazioni (13 originali e due aggiunte) e il gate browser.
+Il manifest ammette pyotp >=2.10.0, mentre CI continua a verificare la versione
+effettiva 2.10.0 nell'immagine pinned. Il referto Q02 distingue l'esecuzione
+offline dal gate Docker, che in questa sessione è bloccato dal socket.

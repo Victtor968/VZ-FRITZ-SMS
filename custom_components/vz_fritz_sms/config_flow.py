@@ -16,7 +16,7 @@ from homeassistant.helpers.selector import BooleanSelector, TextSelector, TextSe
 
 from . import create_client, settings, _state
 from .budget import QUOTA_PROFILES
-from .const import CONF_ENABLE_READ, CONF_ENABLE_SEND, CONF_ENABLE_DELETE, CONF_ENABLE_MANUAL_SEND, CONF_FINGERPRINT, CONF_VERIFIED_SEND, DOMAIN, CONF_QUOTA_PROFILE
+from .const import CONF_ENABLE_READ, CONF_ENABLE_SEND, CONF_ENABLE_DELETE, CONF_ENABLE_MANUAL_SEND, CONF_FINGERPRINT, CONF_VERIFIED_SEND, DOMAIN, CONF_QUOTA_PROFILE, CONF_POLL_INTERVAL, POLL_INTERVALS
 from .router import RouterError, RouterAuthError, SendPreflightError, SendUncertain, SendUncertainAuth, JournalCapacityError, validate_host,validate_pin, validate_target, validate_message, deletion_index, deletion_selection, MAX_DELETE_BATCH
 import hashlib
 
@@ -549,10 +549,14 @@ class VZFritzSMSOptions(config_entries.OptionsFlow):
         old=settings(self.config_entry)
         errors={}
         profile=old.get(CONF_QUOTA_PROFILE,"prudente")
+        interval=old.get(CONF_POLL_INTERVAL,"off")
         read=old.get(CONF_ENABLE_READ,False); send=old.get(CONF_ENABLE_SEND,False); delete=old.get(CONF_ENABLE_DELETE,False); manual=old.get(CONF_ENABLE_MANUAL_SEND,False); target=old.get(CONF_TARGET,"")
         if user_input is not None:
             read=bool(user_input[CONF_ENABLE_READ]); send=bool(user_input[CONF_ENABLE_SEND]); delete=user_input.get(CONF_ENABLE_DELETE,False) is True and read; manual=user_input.get(CONF_ENABLE_MANUAL_SEND,False) is True and send; target=user_input.get(CONF_TARGET,old.get(CONF_TARGET,""))
             profile=user_input.get(CONF_QUOTA_PROFILE,profile)
+            interval=user_input.get(CONF_POLL_INTERVAL,interval if read else "off")
+            if interval not in POLL_INTERVALS or (interval!="off" and not read):
+                errors[CONF_POLL_INTERVAL]="invalid_poll_interval"
             if not isinstance(profile,str) or profile not in QUOTA_PROFILES:
                 errors[CONF_QUOTA_PROFILE]="invalid_quota_profile"
             try:
@@ -561,6 +565,6 @@ class VZFritzSMSOptions(config_entries.OptionsFlow):
             except RouterError:
                 errors[CONF_TARGET]="invalid_recipient"
             if not errors:
-                return self.async_create_entry(title="",data={CONF_QUOTA_PROFILE:profile,CONF_ENABLE_READ:read,CONF_ENABLE_SEND:send,CONF_ENABLE_DELETE:delete,CONF_ENABLE_MANUAL_SEND:manual,CONF_TARGET:target,CONF_VERIFIED_SEND:bool(send and old.get(CONF_ENABLE_SEND) and old.get(CONF_VERIFIED_SEND) and target==old.get(CONF_TARGET))})
-        schema=vol.Schema({vol.Required(CONF_ENABLE_READ,default=read):StrictBooleanSelector(),vol.Required(CONF_ENABLE_SEND,default=send):StrictBooleanSelector(),vol.Optional(CONF_ENABLE_DELETE,default=delete):StrictBooleanSelector(),vol.Optional(CONF_ENABLE_MANUAL_SEND,default=manual):StrictBooleanSelector(),vol.Optional(CONF_TARGET,default=target):PHONE,vol.Optional(CONF_QUOTA_PROFILE,default=profile if isinstance(profile,str) and profile in QUOTA_PROFILES else "prudente"):SelectSelector(SelectSelectorConfig(options=list(QUOTA_PROFILES),translation_key="quota_profile",mode=SelectSelectorMode.LIST))})
+                return self.async_create_entry(title="",data={CONF_QUOTA_PROFILE:profile,CONF_POLL_INTERVAL:interval,CONF_ENABLE_READ:read,CONF_ENABLE_SEND:send,CONF_ENABLE_DELETE:delete,CONF_ENABLE_MANUAL_SEND:manual,CONF_TARGET:target,CONF_VERIFIED_SEND:bool(send and old.get(CONF_ENABLE_SEND) and old.get(CONF_VERIFIED_SEND) and target==old.get(CONF_TARGET))})
+        schema=vol.Schema({vol.Optional(CONF_POLL_INTERVAL,default=interval if interval in POLL_INTERVALS else "off"):SelectSelector(SelectSelectorConfig(options=list(POLL_INTERVALS),translation_key="poll_interval",mode=SelectSelectorMode.LIST)),vol.Required(CONF_ENABLE_READ,default=read):StrictBooleanSelector(),vol.Required(CONF_ENABLE_SEND,default=send):StrictBooleanSelector(),vol.Optional(CONF_ENABLE_DELETE,default=delete):StrictBooleanSelector(),vol.Optional(CONF_ENABLE_MANUAL_SEND,default=manual):StrictBooleanSelector(),vol.Optional(CONF_TARGET,default=target):PHONE,vol.Optional(CONF_QUOTA_PROFILE,default=profile if isinstance(profile,str) and profile in QUOTA_PROFILES else "prudente"):SelectSelector(SelectSelectorConfig(options=list(QUOTA_PROFILES),translation_key="quota_profile",mode=SelectSelectorMode.LIST))})
         return self.async_show_form(step_id="settings",data_schema=schema,errors=errors)
