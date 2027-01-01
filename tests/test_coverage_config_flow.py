@@ -113,6 +113,25 @@ class FlowCases(unittest.IsolatedAsyncioTestCase):
                          "target": "", "verified_send": False})
         self.no_writes()
 
+    async def test_initial_flow_cannot_clear_other_entry_login_latch(self):
+        self.state["login_confirmation_required"] = True
+        self.user._pending = {"host": self.entry.data["host"], "certificate_sha256": "f" * 64}
+        credentials = dict(username="synthetic", password=PASSWORD, token=SECRET)
+        with patch.object(self.user, "_async_current_entries", return_value=[self.entry]):
+            denied = await self.user.async_step_credentials(credentials)
+        self.assertEqual(denied["reason"], "already_configured")
+        self.assertTrue(self.state["login_confirmation_required"])
+        self.factory.assert_not_called()
+        with patch.object(self.user, "_async_current_entries", side_effect=[[], [self.entry]]):
+            raced = await self.user.async_step_credentials(credentials)
+        self.assertEqual(raced["reason"], "already_configured")
+        self.assertTrue(self.state["login_confirmation_required"])
+        with patch.object(self.user, "_async_current_entries", return_value=[]):
+            allowed = await self.user.async_step_credentials(credentials)
+        self.assertEqual(allowed["step_id"], "features")
+        self.assertNotIn("login_confirmation_required", self.state)
+        self.no_writes()
+
     async def test_reconfigure_changes_before_and_during_check(self):
         self.user.context = {"source": "reconfigure"}
         router = dict(host=self.entry.data["host"], certificate_sha256="f" * 64)
@@ -132,10 +151,12 @@ class FlowCases(unittest.IsolatedAsyncioTestCase):
             await self.user.async_step_reconfigure()
             form = await self.user.async_step_reconfigure(router)
             self.assertEqual(form["step_id"], "credentials")
+            self.state["login_confirmation_required"] = True
             self.client.check.side_effect = change
             stale = await self.user.async_step_credentials(dict(username="lab", password=PASSWORD, token=SECRET))
             self.assertEqual(stale["reason"], "configuration_changed")
             self.client.check.assert_awaited_once_with()
+            self.assertTrue(self.state["login_confirmation_required"])
             update.assert_not_called()
 
     async def test_recipient_and_settings_validation(self):
@@ -148,13 +169,21 @@ class FlowCases(unittest.IsolatedAsyncioTestCase):
         flags = dict(enable_read=False, enable_send=True, target="bad")
         invalid = await self.flow.async_step_settings(flags)
         self.assertEqual(invalid["errors"], {"target": "invalid_recipient"})
+        invalid_profile = await self.flow.async_step_settings(dict(flags, target=TARGET, quota_profile=[]))
+        self.assertEqual(invalid_profile["errors"], {"quota_profile": "invalid_quota_profile"})
+        for interval in ("5","30",[],True):
+            invalid_poll = await self.flow.async_step_settings(dict(flags,target=TARGET,poll_interval=interval))
+            self.assertEqual(invalid_poll["errors"], {"poll_interval":"invalid_poll_interval"})
+        for interval in ("15","30","60"):
+            enabled = await self.flow.async_step_settings(dict(flags,target=TARGET,enable_read=True,poll_interval=interval))
+            self.assertEqual(enabled["data"]["poll_interval"],interval)
         self.entry.modified_at += 1
         stale = await self.flow.async_step_settings(dict(flags, target=TARGET))
         self.assertEqual(stale["reason"], "configuration_changed")
         await self.flow.async_step_settings()
         result = await self.flow.async_step_settings(dict(flags, enable_send=False, target="",
-                                                          enable_manual_send=True, enable_delete=True))
-        self.assertEqual(result["data"], dict(enable_read=False, enable_send=False, target="",
+                                                          enable_manual_send=True, enable_delete=True, quota_profile="domotica"))
+        self.assertEqual(result["data"], dict(quota_profile="domotica", poll_interval="off", enable_read=False, enable_send=False, target="",
                                               enable_manual_send=False, enable_delete=False, verified_send=False))
         self.no_writes()
 
@@ -203,13 +232,13 @@ class FlowCases(unittest.IsolatedAsyncioTestCase):
         )
         result = await self.flow.async_step_other()
         text = result["data_schema"]({})["journal"]
-        self.assertIn("Direction unverified · T-unknown", text)
+        self.assertIn("? · T-unknown", text)
         self.assertIn("visible", text)
         self.assertNotIn("hidden", text)
         result = await self.flow.async_step_other({"journal": "edited"})
         self.assertEqual(result["reason"], "journal_closed")
         self.client.read_journal.assert_awaited_once()
-        self.assertEqual(cf.format_journal([], "it"), "Nessun messaggio nel registro.")
+        self.assertEqual(cf.format_journal([]), "∅")
         self.no_writes()
 
     async def test_filtered_auth_failure_revokes_permissions(self):
@@ -246,11 +275,11 @@ class FlowCases(unittest.IsolatedAsyncioTestCase):
             result = await self.flow.async_step_delete_select({"selection": invalid})
             self.assertEqual(result["errors"], {"selection": "invalid_selection"})
         result = await self.flow.async_step_delete_select({"selection": [token]})
-        self.assertEqual(result["description_placeholders"]["previous"],
-                         "Partial deletion. Previous attempt: 1 verified, 1 uncertain, 0 not attempted.")
+        self.assertEqual(result["description_placeholders"],
+                         {"count":"1", "previous":"◐", "confirmed":"1", "uncertain":"1", "remaining":"0"})
         self.no_writes()
         self.client.delete_selected.side_effect = cf.RouterError("unavailable")
-        consent = dict(review=cf.format_journal(messages, "en"), confirm=True)
+        consent = dict(review=cf.format_journal(messages), confirm=True)
         result = await self.flow.async_step_delete_confirm(consent)
         self.assertEqual(result["reason"], "delete_unavailable")
         self.assertEqual(self.flow._delete_messages, [])

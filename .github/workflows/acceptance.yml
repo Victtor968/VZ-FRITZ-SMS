@@ -39,6 +39,7 @@ jobs:
             -v "$GITHUB_WORKSPACE:/candidate:ro" -w /candidate --entrypoint sh "$CORE_IMAGE" -c '
               set -eu
               python -c "import importlib.metadata as m; print(\"pyotp\",m.version(\"pyotp\"));print(\"coverage\",m.version(\"coverage\")); assert m.version(\"pyotp\")==\"2.10.0\" and m.version(\"coverage\")==\"7.18.1\""
+              python -m tests.check_native_i18n
               python -m coverage run --branch --source=custom_components.vz_fritz_sms -m tests.acceptance_unittest
               set -- tests/check_*_runtime.py
               test "$#" -eq 7
@@ -47,6 +48,7 @@ jobs:
                 echo "Executing Core scenario: $n"
                 python -m coverage run -a --branch --source=custom_components.vz_fritz_sms -m "tests.$n"
               done
+              python -m tests.check_sms_q01_mutations
               python -m coverage report --fail-under=100
               python -m coverage json -o /tmp/cov.json
               python -c "import json; d=json.load(open(\"/tmp/cov.json\")); t=d[\"totals\"]; print(t); assert t[\"num_statements\"]>0 and t[\"num_branches\"]>0 and t[\"excluded_lines\"]==t[\"missing_lines\"]==t[\"missing_branches\"]==0, \"Acceptance coverage has exclusions or missing code\""

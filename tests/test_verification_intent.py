@@ -32,18 +32,28 @@ class DurableIntent(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(conn.execute('SELECT state FROM attempts').fetchall(),[('router_accepted',)])
         conn.close()
         self.now+=61;new=self.budget()
-        with self.assertRaisesRegex(RouterError,'migrazione'):await new.reserve()
+        with self.assertRaisesRegex(RouterError,'almeno un minuto'):await new.reserve()
         self.assertTrue(new.marker.exists())
         self.assertEqual((await new.status())['attempt_id'],1)
-        self.now+=3600;self.assertEqual(await self.budget().reserve(),2)
+        self.now+=86400;self.assertEqual(await self.budget().reserve(),2)
 
 class VerifyFlow(unittest.IsolatedAsyncioTestCase):
+    def test_native_reason_keys_are_distinct(self):
+        from custom_components.vz_fritz_sms.config_flow import not_started_key
+        from custom_components.vz_fritz_sms.router import SendPreflightError
+        for reason in ("session_margin", "session_margin_reserved", "reply_changed", "block_time"):
+            for prefix in ("manual_not_started", "test_not_started"):
+                self.assertEqual(not_started_key(prefix, SendPreflightError("synthetic", reason)),
+                                 prefix + "_" + reason)
+        for reason in ("other", "PRIVATE_CANARY", None, []):
+            self.assertEqual(not_started_key("manual_not_started", SendPreflightError("synthetic", reason)), "manual_not_started")
+
     async def test_uncertain_confirmation_cannot_resubmit_same_form(self):
-        runtime=SimpleNamespace(guard=Mock(),budget=SimpleNamespace(status=AsyncMock(return_value={'attempt_id':8,'last_outcome':'not_started','review_outcome':'uncertain'})),send_sms=AsyncMock(side_effect=SendUncertain('synthetic uncertain')),invalidate_auth=Mock())
+        runtime=SimpleNamespace(guard=Mock(),clock_hold_seconds=AsyncMock(return_value=0),budget=SimpleNamespace(status=AsyncMock(return_value={'attempt_id':8,'last_outcome':'not_started','review_outcome':'uncertain'})),send_sms=AsyncMock(side_effect=SendUncertain('synthetic uncertain')),invalidate_auth=Mock())
         entry=SimpleNamespace(runtime_data=runtime,data={'enable_send':True,'target':'+39000000000'},options={'verified_send':False},modified_at=1)
         flow=VZFritzSMSOptions();flow.hass=SimpleNamespace(config=SimpleNamespace(language='it'))
         with patch.object(VZFritzSMSOptions,'config_entry',new_callable=PropertyMock,return_value=entry),patch.object(flow,'async_show_form',side_effect=lambda **kw:kw),patch.object(flow,'async_abort',side_effect=lambda **kw:kw):
-            initial=await flow.async_step_verify();self.assertIn('incerto',initial['description_placeholders']['previous']);self.assertEqual(initial['description_placeholders']['recipient'],'+39000000000')
-            result=await flow.async_step_verify({'confirm':True});self.assertEqual(result['errors']['base'],'test_incomplete')
+            initial=await flow.async_step_verify();self.assertEqual(initial['step_id'],'verify_uncertain');self.assertEqual('⚠',initial['description_placeholders']['previous']);self.assertEqual(initial['description_placeholders']['recipient'],'+39000000000')
+            result=await flow.async_step_verify_uncertain({'confirm':True});self.assertEqual(result['errors']['base'],'test_incomplete')
             repeated=await flow.async_step_verify({'confirm':True});self.assertEqual(repeated['reason'],'test_reopen')
         runtime.send_sms.assert_awaited_once_with('VZ FRITZ SMS: test autorizzato',test=True,expected_previous=(8,'uncertain'))

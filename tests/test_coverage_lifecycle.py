@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, Mock, call, patch
 
 from homeassistant.components import http
 from homeassistant.core import Context
-from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError, Unauthorized
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady, HomeAssistantError, Unauthorized
 
 from custom_components import vz_fritz_sms as sms
 from custom_components.vz_fritz_sms import panel_host
@@ -44,8 +44,9 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
         with patch.object(sms, "async_get_clientsession", return_value=session) as acquire:
             with self.assertRaisesRegex(sms.RouterError, "Configurazione router"):
                 sms.create_client(self.hass, {})
-            with self.assertRaises(ConfigEntryNotReady):
+            with self.assertRaises(ConfigEntryNotReady) as caught:
                 await sms.async_setup_entry(self.hass, self.entry)
+            self.assertEqual(caught.exception.translation_key, "router_unavailable")
             acquire.assert_not_called()
             self.hass.config_entries.async_update_entry.assert_not_called()
             self.hass.config_entries.async_forward_entry_setups.assert_not_awaited()
@@ -55,6 +56,17 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
             self.assertIs(client.session, session)
             self.assertIs(client._lock, sms._state(self.hass)["io_lock"])
             self.assertEqual(client.fingerprint.fingerprint, bytes.fromhex("ff" * 32))
+
+    async def test_setup_post_block_requires_manual_reauthentication(self):
+        self.client.check.side_effect = sms.RouterLoginBlockedError("synthetic", "4")
+        with patch.object(sms, "create_client", return_value=self.client):
+            with self.assertRaises(ConfigEntryAuthFailed) as caught:
+                await sms.async_setup_entry(self.hass, self.entry)
+        self.assertEqual(caught.exception.translation_key, "login_blocked")
+        self.client.check.assert_awaited_once()
+        self.hass.config_entries.async_forward_entry_setups.assert_not_awaited()
+        self.hass.config_entries.async_update_entry.assert_called_once()
+        self.assertFalse(self.hass.config_entries.async_update_entry.call_args.kwargs["options"]["verified_send"])
 
     def runtime(self, **options):
         self.entry.options = {**self.entry.options, **options}
@@ -115,8 +127,9 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(old.active)
         self.assertFalse(current.active)
         self.entry.disabled_by = None
-        with self.assertRaises(ConfigEntryNotReady):
+        with self.assertRaises(ConfigEntryNotReady) as caught:
             current.activate()
+        self.assertEqual(caught.exception.translation_key, "configuration_changed")
         manager.async_update_entry.assert_called_once_with(
             self.entry, options=dict(verified_send=False, enable_delete=False, enable_manual_send=False)
         )
@@ -142,8 +155,9 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
         manager.async_unload_platforms.side_effect = [RuntimeError("cleanup"), True]
         self.entry.options = {}
         with patch.object(sms, "create_client", return_value=self.client):
-            with self.assertRaisesRegex(ConfigEntryNotReady, "rimossa"):
+            with self.assertRaises(ConfigEntryNotReady) as translated:
                 await sms.async_setup_entry(self.hass, self.entry)
+            self.assertEqual(translated.exception.translation_key, "configuration_removed")
             old = self.entry.runtime_data
             self.assertFalse(old.active)
             self.assertEqual(state["cleanup_pending"], {self.entry.entry_id})
@@ -174,7 +188,9 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
         user = SimpleNamespace(is_active=True, is_admin=True)
         self.hass.auth = SimpleNamespace(async_get_user=AsyncMock(return_value=user))
         budget = sms._state(self.hass)["budget"]
-        with patch.object(budget, "initialize_clock", side_effect=sms.RouterError("clock")) as clock, \
+        self.hass.bus=SimpleNamespace(async_listen_once=Mock())
+        with patch.object(sms, "async_call_later", return_value=Mock()), \
+             patch.object(budget, "initialize_clock", side_effect=sms.RouterError("clock")) as clock, \
              patch.object(panel_host, "async_register", side_effect=RuntimeError("panel")) as panel, \
              patch.object(sms, "async_register_admin_service") as register, \
              self.assertLogs(sms.__name__, "WARNING") as logs:
@@ -186,24 +202,45 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(register.call_args.args[1:3], (sms.DOMAIN, sms.SERVICE_STATUS))
         handler = register.call_args.args[3]
         with patch.object(budget, "status", side_effect=[sms.RouterError("offline"), {"remaining": 3}]) as status, \
-             patch.object(budget, "clock_hold_seconds", return_value=7) as hold:
+             patch.object(budget, "quota_clock_state", return_value=(7, 0)) as hold:
             for context in (Context(), Context(user_id="admin", parent_id="parent")):
                 with self.assertRaises(Unauthorized):
                     await handler(SimpleNamespace(context=context))
             status.assert_not_awaited()
             direct = SimpleNamespace(context=Context(user_id="admin"))
-            with self.assertRaisesRegex(HomeAssistantError, "offline"):
+            with self.assertRaises(HomeAssistantError) as translated:
                 await handler(direct)
+            self.assertEqual(translated.exception.translation_key, "quota_status_unavailable")
             hold.assert_not_awaited()
-            self.assertEqual(await handler(direct), {"remaining": 3, "clock_hold_seconds": 7})
+            self.assertEqual(await handler(direct), {"remaining": 3, "clock_hold_seconds": 7, "quota_transition_seconds": 0})
             self.assertEqual(status.await_count, 2)
             hold.assert_awaited_once_with()
 
     async def test_no_frontend_keeps_status(self):
         self.hass.config.components = set()
-        with patch.object(panel_host, "async_register") as panel, \
+        self.hass.bus=SimpleNamespace(async_listen_once=Mock())
+        with patch.object(sms, "async_call_later", return_value=Mock()), \
+             patch.object(panel_host, "async_register") as panel, \
              patch.object(sms, "async_register_admin_service") as register:
             self.assertTrue(await sms.async_setup(self.hass, {}))
         panel.assert_not_awaited()
         register.assert_called_once()
         self.assertEqual(register.call_args.args[2], sms.SERVICE_STATUS)
+
+    async def test_quota_checkpoint_lifecycle(self):
+        self.hass.config.components=set()
+        self.hass.bus=SimpleNamespace(async_listen_once=Mock())
+        budget=sms._state(self.hass)['budget']
+        cancel=Mock()
+        with patch.object(sms,'async_register_admin_service'), patch.object(sms,'async_call_later',return_value=cancel) as timer, patch.object(budget,'initialize_clock',side_effect=[None,None,sms.RouterError('synthetic'),None]) as checkpoint:
+            self.assertTrue(await sms.async_setup(self.hass,{}))
+            callback=timer.call_args.args[2]
+            await callback(None)
+            self.assertEqual(timer.call_count,2)
+            stop=self.hass.bus.async_listen_once.call_args.args[1]
+            with self.assertLogs(sms.__name__,'WARNING'):
+                await stop(None)
+            cancel.assert_called_once()
+            await callback(None)
+            self.assertEqual(timer.call_count,2)
+            self.assertEqual(checkpoint.await_count,4)

@@ -1,5 +1,9 @@
 # Installazione e aggiornamento da GitHub
 
+[English](en/INSTALL.md) · [Manuale](Manuale.md) · [FAQ](FAQ.md)
+
+Stabile: v0.5.0; RC1: v0.5.1-rc.1; candidato: 0.5.2. Il collaudo documentato sotto riguarda la stabile.
+
 ## Requisiti
 
 - Home Assistant (versione verificata: Core 2026.12.4); accesso amministrativo; FRITZ!Box con funzione SMS e SIM attiva, sulla stessa rete locale.
@@ -8,17 +12,27 @@
 
 ## Installazione manuale del pacchetto
 
-1. Apri le **Releases** del repository pubblico VZ-FRITZ-SMS e scegli `v0.5.0` (se indicato come prerelease, è il candidato di collaudo). Scarica `VZ-FRITZ-SMS-0.5.0.zip` e `SHA256SUMS-0.5.0.txt`. Non scaricare copie da fonti non fidate.
+1. Apri le **Releases** del repository pubblico VZ-FRITZ-SMS e scegli `v0.5.0`. Scarica `VZ-FRITZ-SMS-0.5.0.zip` e `SHA256SUMS-0.5.0.txt`. Non scaricare copie da fonti non fidate.
 2. Verifica l'hash del ZIP. Su macOS: `shasum -a 256 -c SHA256SUMS-0.5.0.txt`; su Linux: `sha256sum -c SHA256SUMS-0.5.0.txt`. Su Windows PowerShell: `Get-FileHash VZ-FRITZ-SMS-0.5.0.zip -Algorithm SHA256` e confronta con il file. Se non coincide, interrompi.
 3. Estrai l'archivio; copia la directory `custom_components/vz_fritz_sms` nella directory di configurazione HA, creando `custom_components` se non esiste. Il file deve trovarsi in `<config>/custom_components/vz_fritz_sms/manifest.json`, senza cartelle duplicate. Non copiare test, immagini del manuale o credenziali.
 4. In Impostazioni → Strumenti → YAML, verifica configurazione e riavvia soltanto Home Assistant se nessuna attività importante è in esecuzione. Attendi avvio completo.
 5. Impostazioni → Dispositivi e servizi → Aggiungi integrazione, cerca VZ FRITZ!Box SMS (LAB). Segui la [guida](Manuale.md) per configurare router, credenziali e sola lettura. Non attivare invio o cancellazione prima della verifica del registro.
 
-Non è attestata qui la presenza nel catalogo ufficiale HACS; questa procedura manuale non richiede HACS. Il ZIP pubblico deve essere verificato da un'installazione pulita prima di dichiarare concluso il gate di distribuzione.
+Non è attestata qui la presenza nel catalogo ufficiale HACS; questa procedura manuale non richiede HACS. Il gate ZIP v0.5.0 è documentato sotto.
 
 ## Aggiornamento
 
-Disabilita tutte le funzioni mutative, verifica che non ci siano operazioni pendenti, esegui il backup e conserva in modo coerente database e marker quota/eliminazione. Segui [ripristino quota](ROLLBACK-QUOTA-SMS.md) prima di sostituire i file. Non cancellare o manipolare i ledger; se la migrazione crea un'attesa prudenziale di 60 minuti, attendi naturalmente. Dopo il riavvio prova prima la sola lettura. Ripristina solo i consensi effettivamente desiderati dopo aver verificato il sistema.
+Disabilita tutte le funzioni mutative (disabilitare invio revoca la verifica: per riattivarlo occorre un nuovo test esplicito, potenzialmente a pagamento), verifica che non ci siano operazioni pendenti, esegui il backup e conserva in modo coerente database e marker quota/eliminazione. Segui [ripristino quota](ROLLBACK-QUOTA-SMS.md) prima di sostituire i file. Non cancellare o manipolare i ledger; in caso di storico incompleto o quota effettivamente esaurita, rispetta l’attesa indicata dal sistema. La transizione v4 da storico solo orario applica 5/ora per 24 ore verificate e il tetto giornaliero sui tentativi noti. Dopo il riavvio prova prima la sola lettura. Ripristina solo i consensi effettivamente desiderati dopo aver verificato il sistema.
+
+Dopo il riavvio completo ricarica completamente il browser, anche su iPhone. Se la plancia è ancora vecchia, chiudi le schede HA e svuota la cache del sito. Verifica che il pacchetto di sviluppo includa tutti i file del [componente](INVENTARIO-COMPONENTE.md), in particolare i tre moduli JS. Non mescolare file di versioni diverse.
+
+## HACS (repository personalizzato)
+
+Se hai già HACS, apri HACS → menu → Repository personalizzati, inserisci l’URL del repository pubblico e scegli Integrazione. Se il repository è accettato, scegli la versione stabile v0.5.0 e verifica che la directory del componente sia completa. Riavvia e segui il manuale. Questo percorso non è stato collaudato: se HACS non accetta il repository usa lo ZIP verificato.
+
+## Disinstallazione
+
+Disabilita polling e funzioni mutative, attendi il termine delle operazioni, rimuovi l’integrazione da Dispositivi e servizi, elimina la cartella del componente (oppure rimuovila da HACS), riavvia e ricarica il browser. Rimuovi eventuali automazioni e package demo. I ledger in .storage possono restare: conservali con marker e journal SQLite per non perdere la storia della quota. Non cancellarli per sbloccare invii.
 
 ## Collaudo eseguito da repository pubblico il 1 gennaio 2027 · PASS
 

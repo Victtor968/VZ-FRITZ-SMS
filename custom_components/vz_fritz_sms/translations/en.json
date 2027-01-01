@@ -1,4 +1,93 @@
 {
+  "exceptions": {
+    "poll_block_time": {
+      "message": "Router access temporarily blocked."
+    },
+    "configuration_unavailable": {
+      "message": "SMS configuration unavailable."
+    },
+    "configuration_changed": {
+      "message": "SMS configuration changed during setup."
+    },
+    "single_configuration": {
+      "message": "Only one SMS configuration is supported."
+    },
+    "unload_incomplete": {
+      "message": "SMS unload incomplete: check Home Assistant."
+    },
+    "credentials_changed": {
+      "message": "SMS credentials changed during verification."
+    },
+    "router_unavailable": {
+      "message": "FRITZ!Box unreachable or certificate invalid."
+    },
+    "configuration_removed": {
+      "message": "SMS configuration removed during setup."
+    },
+    "quota_status_unavailable": {
+      "message": "Quota ledger unavailable: retain the files and check ledger availability and integrity."
+    },
+    "notify_title": {
+      "message": "SMS does not support a title: use the message only."
+    },
+    "notify_auth": {
+      "message": "FRITZ!Box access not verified. Complete reauthentication."
+    },
+    "notify_uncertain": {
+      "message": "Outcome unconfirmed. Check the journal and never retry automatically."
+    },
+    "notify_failed": {
+      "message": "SMS operation unavailable. Check permissions, text, journal and quota."
+    },
+    "notify_other": {
+      "message": "Sending did not start. Check permissions, quota and journal."
+    },
+    "notify_journal_full": {
+      "message": "Sending did not start: the SMS journal holds 100 or more messages. Check it in the native FRITZ!Box interface."
+    },
+    "notify_journal_unavailable": {
+      "message": "Sending did not start: the router did not provide the SMS journal."
+    },
+    "notify_journal_unreadable": {
+      "message": "Sending did not start: the SMS journal format was not recognized."
+    },
+    "notify_clock_hold": {
+      "message": "Sending did not start: remaining inherited or legacy-history safety wait."
+    },
+    "notify_quota": {
+      "message": "Sending did not start: quota reached. No new attempt was reserved. At least one minute must pass between reservations, subject to the rolling one-hour and 24-hour limits. Minimum remaining wait for the detected limit (seconds, — if unknown): {wait_seconds}."
+    },
+    "notify_quota_store": {
+      "message": "Sending did not start: the local quota ledger is unavailable or invalid."
+    },
+    "notify_connection": {
+      "message": "Sending did not start: router unreachable or certificate not verified."
+    },
+    "notify_previous_changed": {
+      "message": "Sending did not start: the previous outcome changed. Reopen and check it again."
+    },
+    "notify_uncertain_auth": {
+      "message": "Outcome unconfirmed. Check the journal, complete reauthentication and never retry automatically."
+    },
+    "notify_session_margin": {
+      "message": "Sending did not start: insufficient session time. Refresh and confirm again. No quota attempt was reserved."
+    },
+    "notify_session_margin_reserved": {
+      "message": "Sending did not start: insufficient session time. Refresh and confirm again. One reserved attempt counts against quota."
+    },
+    "notify_reply_changed": {
+      "message": "Sending did not start: the original message changed. Refresh and review it again. One reserved attempt counts against quota."
+    },
+    "notify_login_confirmation_required": {
+      "message": "Sending did not start: complete router reauthentication in Home Assistant. No new attempt was reserved."
+    },
+    "notify_block_time": {
+      "message": "Sending did not start: the router requested an authentication pause. One reserved attempt counts against quota. If access was not confirmed, complete manual reauthentication after clearance."
+    },
+    "login_blocked": {
+      "message": "Access was not confirmed and the router requested an authentication pause. Wait for clearance and check credentials through manual reauthentication."
+    }
+  },
   "config": {
     "step": {
       "user": {
@@ -28,7 +117,7 @@
       },
       "features": {
         "title": "3 · Choose features",
-        "description": "Enable reading and sending separately. Reading is manual and admin-only; sending uses one fixed recipient and may incur SIM charges. You can change these options later. Notify is available only after an explicitly approved manual test.",
+        "description": "Enable reading and sending separately. Manual access to the register is admin-only. Optional polling can observe incoming messages; sending uses one fixed recipient and may incur SIM charges. You can change these options later. Notify is available only after an explicitly approved manual test.",
         "data": {
           "enable_read": "Read SMS journal",
           "enable_send": "Enable SMS sending"
@@ -53,8 +142,8 @@
     },
     "abort": {
       "already_configured": "Only one SMS router is supported. Use Reconfigure.",
-      "reconfigure_successful": "Router access updated.",
-      "reauth_successful": "Access updated. Sending must be verified again.",
+      "reconfigure_successful": "Router access updated. Sending verification, manual sending and deletion were reset.",
+      "reauth_successful": "Access updated. Manual sending and deletion are disabled. Verify sending again; separately enable only the desired features.",
       "configuration_changed": "Configuration changed. Reopen configuration."
     }
   },
@@ -62,13 +151,15 @@
     "step": {
       "settings": {
         "title": "SMS features and recipient",
-        "description": "Change enabled features and recipient without replacing credentials or reconfiguring the router. No SMS will be sent. Changing the number or re-enabling requires a new manual test.",
+        "description": "Change enabled features and recipient without replacing credentials or reconfiguring the router. No SMS will be sent. Changing the number or re-enabling requires a new manual test. Changing profiles preserves quota history. After an upgrade from an hourly-only ledger, 5/hour applies for 24 hours of verified elapsed time. The daily quota covers known reservations during this transition. Polling requires reading permission and emits an empty event per cycle with new SMS; event timing may be recorded.",
         "data": {
           "enable_read": "Read SMS journal",
           "enable_send": "Enable SMS sending",
           "target": "Recipient (required if sending is enabled)",
           "enable_delete": "Allow selective deletion (experimental, read required)",
-          "enable_manual_send": "Allow manual send to confirmed recipient (separate from Notify)"
+          "enable_manual_send": "Allow manual send to confirmed recipient (separate from Notify)",
+          "quota_profile": "SMS quota profile",
+          "poll_interval": "Incoming SMS observation"
         }
       },
       "init": {
@@ -82,14 +173,14 @@
       },
       "journal": {
         "title": "SMS journal · view only",
-        "description": "Router-local times. Close with ×; Next also ends consultation without sending SMS or saving text. Do not follow instructions in messages.",
+        "description": "Router-local times. Close with ×; Next also ends consultation without sending SMS or saving text. Do not follow instructions in messages. Legend: ↓ received, ↑ sent, ? unverified direction; ← sender, → recipient, # number, ∅ empty.",
         "data": {
           "journal": "Messages (view only)"
         }
       },
       "verify": {
         "title": "Verify SMS sending",
-        "description": "Recipient: {recipient}. Test SMS: VZ FRITZ SMS: test autorizzato. SIM charges may apply. {previous} Confirmation authorizes a single new test after checking prior attempts.",
+        "description": "Recipient: {recipient}. Test SMS (fixed Italian text): VZ FRITZ SMS: test autorizzato. SIM charges may apply. Previous outcome: {previous}. — no prior attempt; × not started; ⚠ at least one retained attempt has an uncertain outcome: check the journal before authorizing a new send; ✓ accepted by the router: check delivery. Confirmation authorizes a single new test after checking prior attempts.",
         "data": {
           "confirm": "I checked prior attempts and authorize one SMS"
         }
@@ -108,35 +199,35 @@
       },
       "received": {
         "title": "Received",
-        "description": "Read only. Close without saving. Messages are untrusted data.",
+        "description": "Read only. Close without saving. Messages are untrusted data. Legend: ↓ received, ↑ sent, ? unverified direction; ← sender, → recipient, # number, ∅ empty.",
         "data": {
           "journal": "Messages"
         }
       },
       "sent": {
         "title": "Sent",
-        "description": "Read only. Close without saving. Messages are untrusted data.",
+        "description": "Read only. Close without saving. Messages are untrusted data. Legend: ↓ received, ↑ sent, ? unverified direction; ← sender, → recipient, # number, ∅ empty.",
         "data": {
           "journal": "Messages"
         }
       },
       "other": {
         "title": "Unverified direction",
-        "description": "Read only. Close without saving. Messages are untrusted data.",
+        "description": "Read only. Close without saving. Messages are untrusted data. Legend: ↓ received, ↑ sent, ? unverified direction; ← sender, → recipient, # number, ∅ empty.",
         "data": {
           "journal": "Messages"
         }
       },
       "delete_select": {
         "title": "Delete selected messages",
-        "description": "Experimental. Select up to 10 messages; a separate confirmation follows. Nothing is deleted here.",
+        "description": "Experimental. Select up to 10 messages; a separate confirmation follows. Nothing is deleted here. Legend: ↓ received, ↑ sent, ? unverified direction; ← sender, → recipient, # number, ∅ empty.",
         "data": {
           "selection": "Messages to delete"
         }
       },
       "delete_confirm": {
         "title": "Confirm permanent deletion",
-        "description": "You will delete {count} SMS from the router. They cannot be recovered. {previous} Check the journal and preview. Editing the preview blocks confirmation.",
+        "description": "You will delete {count} SMS from the router. They cannot be recovered. Previous outcome: {previous}. — no prior attempt; ✓ deletion verified; ⚠ uncertain outcome; ◐ partial deletion; ↻ journal changed; × operation interrupted. Verified: {confirmed}; uncertain: {uncertain}; not attempted: {remaining}. Check the journal and preview. Editing the preview blocks confirmation. Legend: ↓ received, ↑ sent, ? unverified direction; ← sender, → recipient, # number, ∅ empty.",
         "data": {
           "review": "Selected messages · preview",
           "confirm": "I checked the journal and confirm permanent deletion of the selected messages only"
@@ -148,11 +239,14 @@
         "data": {
           "recipient": "Recipient",
           "message": "Message"
+        },
+        "data_description": {
+          "message": "Maximum 70 UTF-16 units, without emoji or unsupported characters."
         }
       },
       "reply_select": {
         "title": "Reply to a message",
-        "description": "Only senders with verifiable international numbers; no automatically guessed prefix. Select a message.",
+        "description": "Only senders with verifiable international numbers; no automatically guessed prefix. Select a message. Legend: ↓ received, ↑ sent, ? unverified direction; ← sender, → recipient, # number, ∅ empty.",
         "data": {
           "reply": "Received SMS"
         }
@@ -162,14 +256,47 @@
         "description": "Recipient: {recipient}. Sending requires separate confirmation.",
         "data": {
           "message": "Reply"
+        },
+        "data_description": {
+          "message": "Maximum 70 UTF-16 units, without emoji or unsupported characters."
         }
       },
       "manual_confirm": {
         "title": "Confirm SMS send",
-        "description": "Recipient: {recipient}. {previous} One send, possible SIM charges. Editing the preview blocks confirmation.",
+        "description": "Recipient: {recipient}. Previous outcome: {previous}. — no prior attempt; × not started; ⚠ at least one retained attempt has an uncertain outcome: check the journal before authorizing a new send; ✓ accepted by the router: check delivery. One send, possible SIM charges. Editing the preview blocks confirmation.",
         "data": {
           "review": "Message to send · preview",
           "confirm": "I reviewed the previous outcome and authorize one SMS to this number"
+        }
+      },
+      "verify_uncertain": {
+        "title": "Verify SMS sending",
+        "description": "Previous outcome uncertain. Check the SMS journal before authorizing any new operation. Avoid repeating the previous operation until you have checked its outcome. Recipient: {recipient}. Test SMS (fixed Italian text): VZ FRITZ SMS: test autorizzato. SIM charges may apply. Previous outcome: {previous}. — no prior attempt; × not started; ⚠ at least one retained attempt has an uncertain outcome: check the journal before authorizing a new send; ✓ accepted by the router: check delivery. Confirmation authorizes a single new test after checking prior attempts.",
+        "data": {
+          "confirm": "I checked prior attempts and authorize one SMS"
+        }
+      },
+      "manual_confirm_uncertain": {
+        "title": "Confirm SMS send",
+        "description": "Previous outcome uncertain. Check the SMS journal before authorizing any new operation. Avoid repeating the previous operation until you have checked its outcome. Recipient: {recipient}. Previous outcome: {previous}. — no prior attempt; × not started; ⚠ at least one retained attempt has an uncertain outcome: check the journal before authorizing a new send; ✓ accepted by the router: check delivery. One send, possible SIM charges. Editing the preview blocks confirmation.",
+        "data": {
+          "review": "Message to send · preview",
+          "confirm": "I reviewed the previous outcome and authorize one SMS to this number"
+        }
+      },
+      "delete_confirm_uncertain": {
+        "title": "Confirm permanent deletion",
+        "description": "Previous outcome uncertain. Check the SMS journal before authorizing any new operation. Avoid repeating the previous operation until you have checked its outcome. You will delete {count} SMS from the router. They cannot be recovered. Previous outcome: {previous}. — no prior attempt; ✓ deletion verified; ⚠ uncertain outcome; ◐ partial deletion; ↻ journal changed; × operation interrupted. Verified: {confirmed}; uncertain: {uncertain}; not attempted: {remaining}. Check the journal and preview. Editing the preview blocks confirmation. Legend: ↓ received, ↑ sent, ? unverified direction; ← sender, → recipient, # number, ∅ empty.",
+        "data": {
+          "review": "Selected messages · preview",
+          "confirm": "I checked the journal and confirm permanent deletion of the selected messages only"
+        }
+      },
+      "verify_wait": {
+        "title": "Sending temporarily paused",
+        "description": "No SMS was sent by this request. This is a planned safety wait to protect the daily limit. Estimated time remaining: {wait_minutes} min. This wait does not block reading or polling. Reopen Verify SMS sending after the wait; there is no need to retry now.",
+        "menu_options": {
+          "init": "Back to SMS functions"
         }
       }
     },
@@ -179,7 +306,7 @@
       "test_incomplete": "Outcome not confirmed. Do not repeat from this screen. Check the journal and reopen verification only if necessary.",
       "invalid_selection": "Select 1 to 10 valid messages.",
       "delete_confirmation_required": "Explicitly confirm permanent deletion.",
-      "manual_invalid": "Invalid international number or text (max 70 characters).",
+      "manual_invalid": "Invalid international number or text (max 70 UTF-16 units).",
       "manual_confirmation_required": "Explicitly confirm a single send.",
       "preview_changed": "Preview changed. Restore the original text or start again.",
       "test_not_started": "Test not started: no SMS was sent. Check permissions, connection and journal, then close and reopen verification.",
@@ -188,10 +315,17 @@
       "test_not_started_journal_full": "Test not started: no SMS was sent. The SMS journal holds 100 or more messages: check it in the native FRITZ!Box interface before reopening verification.",
       "test_not_started_journal_unavailable": "Test not started: no SMS was sent. The router did not provide the SMS journal. Close and reopen verification.",
       "test_not_started_journal_unreadable": "Test not started: no SMS was sent. The SMS journal format was not recognized.",
-      "test_not_started_clock_hold": "Test not started: no SMS was sent. Safety wait after a clock change, restart or migration (up to 60 minutes).",
-      "test_not_started_quota": "Test not started: no SMS was sent. Send limit: wait at least one minute; at most five attempts per hour.",
+      "test_not_started_clock_hold": "Test not started: no SMS was sent. Remaining inherited or legacy-history safety wait.",
+      "test_not_started_quota": "Sending did not start: quota reached. No new attempt was reserved. At least one minute must pass between reservations, subject to the rolling one-hour and 24-hour limits. No SMS was sent. Minimum remaining wait for the detected limit (seconds, — if unknown): {wait_seconds}.",
       "test_not_started_quota_store": "Test not started: no SMS was sent. The local quota ledger is unavailable or invalid.",
-      "test_not_started_previous_changed": "Test not started: no SMS was sent. The previous outcome changed: reopen verification and check it again."
+      "test_not_started_previous_changed": "Test not started: no SMS was sent. The previous outcome changed: reopen verification and check it again.",
+      "invalid_quota_profile": "Select a valid quota profile.",
+      "invalid_poll_interval": "Select a valid interval and enable reading to activate polling.",
+      "test_not_started_session_margin": "Sending did not start: insufficient session time. Refresh and confirm again. No quota attempt was reserved.",
+      "test_not_started_session_margin_reserved": "Sending did not start: insufficient session time. Refresh and confirm again. One reserved attempt counts against quota.",
+      "test_not_started_reply_changed": "Sending did not start: the original message changed. Refresh and review it again. One reserved attempt counts against quota.",
+      "test_not_started_login_confirmation_required": "Sending did not start: complete router reauthentication in Home Assistant. No new attempt was reserved.",
+      "test_not_started_block_time": "Sending did not start: the router requested an authentication pause. One reserved attempt counts against quota. If access was not confirmed, complete manual reauthentication after clearance."
     },
     "abort": {
       "journal_closed": "Journal closed, no text saved.",
@@ -218,8 +352,8 @@
       "manual_not_started_journal_full": "Sending did not start: the SMS journal holds 100 or more messages. Check it in the native FRITZ!Box interface.",
       "manual_not_started_journal_unavailable": "Sending did not start: the router did not provide the SMS journal.",
       "manual_not_started_journal_unreadable": "Sending did not start: the SMS journal format was not recognized.",
-      "manual_not_started_clock_hold": "Sending did not start: safety wait after a clock change, restart or migration (up to 60 minutes).",
-      "manual_not_started_quota": "Sending did not start: send limit. Wait at least one minute; at most five attempts per hour.",
+      "manual_not_started_clock_hold": "Sending did not start: remaining inherited or legacy-history safety wait.",
+      "manual_not_started_quota": "Sending did not start: quota reached. No new attempt was reserved. At least one minute must pass between reservations, subject to the rolling one-hour and 24-hour limits. Minimum remaining wait for the detected limit (seconds, — if unknown): {wait_seconds}.",
       "manual_not_started_quota_store": "Sending did not start: the local quota ledger is unavailable or invalid.",
       "manual_not_started_previous_changed": "Sending did not start: the previous outcome changed. Reopen and check it again.",
       "delete_status_none": "No previous deletion attempt.",
@@ -228,8 +362,36 @@
       "delete_status_partial": "Partial deletion. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}.",
       "delete_status_changed": "Journal changed. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}.",
       "delete_status_unavailable": "Operation stopped. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}.",
-      "delete_status_store_error": "Outcome ledger unavailable. Deletion blocked; check the LAB.",
-      "delete_result_partial": "Partial deletion. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}."
+      "delete_status_store_error": "Outcome ledger unavailable. Deletion blocked; check local ledger availability and integrity.",
+      "delete_result_partial": "Partial deletion. Verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}.",
+      "manual_not_started_session_margin": "Sending did not start: insufficient session time. Refresh and confirm again. No quota attempt was reserved.",
+      "manual_not_started_session_margin_reserved": "Sending did not start: insufficient session time. Refresh and confirm again. One reserved attempt counts against quota.",
+      "manual_not_started_reply_changed": "Sending did not start: the original message changed. Refresh and review it again. One reserved attempt counts against quota.",
+      "manual_not_started_login_confirmation_required": "Sending did not start: complete router reauthentication in Home Assistant. No new attempt was reserved.",
+      "manual_not_started_block_time": "Sending did not start: the router requested an authentication pause. One reserved attempt counts against quota. If access was not confirmed, complete manual reauthentication after clearance.",
+      "delete_result_store_unavailable": "Outcome ledger unavailable. Deleted and verified: {confirmed}. Uncertain: {uncertain}. Not attempted: {remaining}. Check the local ledger before trying again."
+    }
+  },
+  "selector": {
+    "quota_profile": {
+      "options": {
+        "prudente": "Cautious (1/min, 5/h, 20/24h)",
+        "domotica": "Home automation (1/min, 12/h, 30/24h)"
+      }
+    },
+    "poll_interval": {
+      "options": {
+        "off": "Off",
+        "15": "15 min",
+        "30": "30 min (recommended)",
+        "60": "60 min"
+      }
+    }
+  },
+  "services": {
+    "delivery_status": {
+      "name": "Last FRITZ!Box SMS outcome",
+      "description": "Returns only the last attempt outcome, without recipient or text. Never automatically retry an uncertain outcome."
     }
   }
 }

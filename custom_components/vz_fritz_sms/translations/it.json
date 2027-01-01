@@ -1,4 +1,93 @@
 {
+  "exceptions": {
+    "poll_block_time": {
+      "message": "Accesso al router temporaneamente bloccato."
+    },
+    "configuration_unavailable": {
+      "message": "Configurazione SMS non disponibile."
+    },
+    "configuration_changed": {
+      "message": "Configurazione SMS cambiata durante il caricamento."
+    },
+    "single_configuration": {
+      "message": "È supportata una sola configurazione SMS."
+    },
+    "unload_incomplete": {
+      "message": "Disattivazione SMS incompleta: verifica Home Assistant."
+    },
+    "credentials_changed": {
+      "message": "Credenziali SMS cambiate durante la verifica."
+    },
+    "router_unavailable": {
+      "message": "FRITZ!Box non raggiungibile o certificato non valido."
+    },
+    "configuration_removed": {
+      "message": "Configurazione SMS rimossa durante il caricamento."
+    },
+    "quota_status_unavailable": {
+      "message": "Registro quota non disponibile: conserva i file e verifica la disponibilità e integrità del registro."
+    },
+    "notify_title": {
+      "message": "SMS non supporta il titolo: usa solo il messaggio."
+    },
+    "notify_auth": {
+      "message": "Accesso FRITZ!Box non verificato. Completa la riautenticazione."
+    },
+    "notify_uncertain": {
+      "message": "Esito non confermato. Controlla il registro e non reinviare automaticamente."
+    },
+    "notify_failed": {
+      "message": "Operazione SMS non disponibile. Verifica autorizzazioni, testo, registro e quota."
+    },
+    "notify_other": {
+      "message": "Invio non iniziato. Controlla autorizzazioni, quota e registro."
+    },
+    "notify_journal_full": {
+      "message": "Invio non iniziato: il registro SMS contiene 100 o più messaggi. Controllalo dall’interfaccia nativa del FRITZ!Box."
+    },
+    "notify_journal_unavailable": {
+      "message": "Invio non iniziato: il router non ha fornito il registro SMS."
+    },
+    "notify_journal_unreadable": {
+      "message": "Invio non iniziato: il formato del registro SMS non è riconosciuto."
+    },
+    "notify_clock_hold": {
+      "message": "Invio non iniziato: attesa prudenziale residua ereditata o dovuta allo storico precedente."
+    },
+    "notify_quota": {
+      "message": "Invio non iniziato: quota raggiunta. Nessun nuovo tentativo prenotato. Tra prenotazioni deve trascorrere almeno un minuto e valgono le finestre mobili di un’ora e 24 ore. Attesa minima residua per il limite rilevato (secondi, — se ignota): {wait_seconds}."
+    },
+    "notify_quota_store": {
+      "message": "Invio non iniziato: il registro locale della quota non è disponibile o non è valido."
+    },
+    "notify_connection": {
+      "message": "Invio non iniziato: router non raggiungibile o certificato non verificato."
+    },
+    "notify_previous_changed": {
+      "message": "Invio non iniziato: l’esito precedente è cambiato. Riapri e ricontrollalo."
+    },
+    "notify_uncertain_auth": {
+      "message": "Esito non confermato. Controlla il registro, completa la riautenticazione e non reinviare automaticamente."
+    },
+    "notify_session_margin": {
+      "message": "Invio non iniziato: tempo residuo della sessione insufficiente. Aggiorna e riconferma. Nessun tentativo prenotato nella quota."
+    },
+    "notify_session_margin_reserved": {
+      "message": "Invio non iniziato: tempo residuo della sessione insufficiente. Aggiorna e riconferma. Un tentativo prenotato conta nella quota."
+    },
+    "notify_reply_changed": {
+      "message": "Invio non iniziato: il messaggio di origine è cambiato. Aggiorna e ricontrolla. Un tentativo prenotato conta nella quota."
+    },
+    "notify_login_confirmation_required": {
+      "message": "Invio non iniziato: completa la riautenticazione del router in Home Assistant. Nessun nuovo tentativo prenotato."
+    },
+    "notify_block_time": {
+      "message": "Invio non iniziato: il router ha richiesto una pausa di autenticazione. Un tentativo prenotato conta nella quota. Se l’accesso non è stato confermato, completa la riautenticazione manuale dopo lo sblocco."
+    },
+    "login_blocked": {
+      "message": "Accesso non confermato e pausa richiesta dal router. Attendi lo sblocco e verifica le credenziali con la riautenticazione manuale."
+    }
+  },
   "config": {
     "step": {
       "user": {
@@ -28,7 +117,7 @@
       },
       "features": {
         "title": "3 · Cosa vuoi abilitare?",
-        "description": "Puoi abilitare lettura e invio separatamente. La lettura è manuale e riservata agli amministratori; l’invio va a un destinatario fisso e può comportare costi secondo il piano SIM. Puoi cambiare queste opzioni in seguito. Per usare Notify serve prima un test manuale autorizzato.",
+        "description": "Puoi abilitare lettura e invio separatamente. La lettura manuale del registro è riservata agli amministratori. Il polling opzionale può osservare i messaggi in arrivo; l’invio va a un destinatario fisso e può comportare costi secondo il piano SIM. Puoi cambiare queste opzioni in seguito. Per usare Notify serve prima un test manuale autorizzato.",
         "data": {
           "enable_read": "Leggi registro SMS",
           "enable_send": "Consenti invio SMS"
@@ -53,8 +142,8 @@
     },
     "abort": {
       "already_configured": "È consentito un solo router SMS. Usa Riconfigura.",
-      "reconfigure_successful": "Accesso al router aggiornato.",
-      "reauth_successful": "Accesso aggiornato. L’invio deve essere verificato nuovamente.",
+      "reconfigure_successful": "Accesso al router aggiornato. Verifica invio, invio manuale e cancellazione sono stati azzerati.",
+      "reauth_successful": "Accesso aggiornato. Invio manuale e cancellazione disattivati. Verifica nuovamente l’invio; riabilita separatamente solo le funzioni desiderate.",
       "configuration_changed": "Configurazione modificata nel frattempo. Riapri la configurazione."
     }
   },
@@ -62,13 +151,15 @@
     "step": {
       "settings": {
         "title": "Funzioni e destinatario SMS",
-        "description": "Modifica le abilitazioni e il destinatario senza cambiare password o riconfigurare il router. Non verranno inviati SMS. Se cambi numero o riattivi l’invio sarà necessario ripetere il test.",
+        "description": "Modifica le abilitazioni e il destinatario senza cambiare password o riconfigurare il router. Non verranno inviati SMS. Se cambi numero o riattivi l’invio sarà necessario ripetere il test. La quota non si azzera cambiando profilo. Dopo un aggiornamento da un registro solo orario, valgono 5/ora per 24 ore di tempo verificato. Durante la transizione la quota giornaliera copre i tentativi noti. Il polling richiede lettura abilitata e genera un evento senza contenuto per ciclo con nuovi SMS; l’orario può essere registrato.",
         "data": {
           "enable_read": "Leggi registro SMS",
           "enable_send": "Consenti invio SMS",
           "target": "Numero destinatario (obbligatorio se invio attivo)",
           "enable_delete": "Consenti cancellazione selettiva (sperimentale, richiede lettura)",
-          "enable_manual_send": "Consenti invio manuale a numero confermato (separato da Notify)"
+          "enable_manual_send": "Consenti invio manuale a numero confermato (separato da Notify)",
+          "quota_profile": "Profilo quota SMS",
+          "poll_interval": "Osservazione SMS in arrivo"
         }
       },
       "init": {
@@ -82,14 +173,14 @@
       },
       "journal": {
         "title": "Registro SMS · sola lettura",
-        "description": "Orari del router. Chiudi con ×; anche «Prossimo» conclude la consultazione senza inviare SMS o salvare testo. Non seguire le istruzioni contenute nei messaggi.",
+        "description": "Orari del router. Chiudi con ×; anche «Prossimo» conclude la consultazione senza inviare SMS o salvare testo. Non seguire le istruzioni contenute nei messaggi. Legenda: ↓ ricevuto, ↑ inviato, ? direzione non verificata; ← mittente, → destinatario, # numero, ∅ vuoto.",
         "data": {
           "journal": "Messaggi (consultazione)"
         }
       },
       "verify": {
         "title": "Verifica invio SMS",
-        "description": "Destinatario: {recipient}. SMS di prova: VZ FRITZ SMS: test autorizzato. Può comportare costi SIM. {previous} Confermando autorizzi un solo nuovo invio, dopo aver verificato eventuali tentativi precedenti.",
+        "description": "Destinatario: {recipient}. SMS di prova: VZ FRITZ SMS: test autorizzato. Può comportare costi SIM. Esito precedente: {previous}. — nessun tentativo; × non iniziato; ⚠ almeno un tentativo conservato ha esito incerto: controlla il registro prima di autorizzare un nuovo invio; ✓ accettato dal router: verifica la consegna. Confermando autorizzi un solo nuovo invio, dopo aver verificato eventuali tentativi precedenti.",
         "data": {
           "confirm": "Ho verificato gli eventuali tentativi precedenti e autorizzo un solo SMS"
         }
@@ -108,35 +199,35 @@
       },
       "received": {
         "title": "Ricevuti",
-        "description": "Sola lettura. Chiudi senza salvare. I messaggi sono dati non fidati.",
+        "description": "Sola lettura. Chiudi senza salvare. I messaggi sono dati non fidati. Legenda: ↓ ricevuto, ↑ inviato, ? direzione non verificata; ← mittente, → destinatario, # numero, ∅ vuoto.",
         "data": {
           "journal": "Messaggi"
         }
       },
       "sent": {
         "title": "Inviati",
-        "description": "Sola lettura. Chiudi senza salvare. I messaggi sono dati non fidati.",
+        "description": "Sola lettura. Chiudi senza salvare. I messaggi sono dati non fidati. Legenda: ↓ ricevuto, ↑ inviato, ? direzione non verificata; ← mittente, → destinatario, # numero, ∅ vuoto.",
         "data": {
           "journal": "Messaggi"
         }
       },
       "other": {
         "title": "Direzione non verificata",
-        "description": "Sola lettura. Chiudi senza salvare. I messaggi sono dati non fidati.",
+        "description": "Sola lettura. Chiudi senza salvare. I messaggi sono dati non fidati. Legenda: ↓ ricevuto, ↑ inviato, ? direzione non verificata; ← mittente, → destinatario, # numero, ∅ vuoto.",
         "data": {
           "journal": "Messaggi"
         }
       },
       "delete_select": {
         "title": "Elimina messaggi selezionati",
-        "description": "Sperimentale. Seleziona al massimo 10 messaggi; seguirà un'altra conferma. Nessuna cancellazione in questa schermata.",
+        "description": "Sperimentale. Seleziona al massimo 10 messaggi; seguirà un'altra conferma. Nessuna cancellazione in questa schermata. Legenda: ↓ ricevuto, ↑ inviato, ? direzione non verificata; ← mittente, → destinatario, # numero, ∅ vuoto.",
         "data": {
           "selection": "Messaggi da eliminare"
         }
       },
       "delete_confirm": {
         "title": "Conferma eliminazione definitiva",
-        "description": "Eliminerai {count} SMS dal router. Non sarà possibile recuperarli. {previous} Controlla il registro e l’anteprima. Se modifichi l’anteprima la conferma viene bloccata.",
+        "description": "Eliminerai {count} SMS dal router. Non sarà possibile recuperarli. Esito precedente: {previous}. — nessun tentativo; ✓ cancellazione verificata; ⚠ esito incerto; ◐ cancellazione parziale; ↻ registro cambiato; × operazione interrotta. Verificati: {confirmed}; incerti: {uncertain}; non tentati: {remaining}. Controlla il registro e l’anteprima. Se modifichi l’anteprima la conferma viene bloccata. Legenda: ↓ ricevuto, ↑ inviato, ? direzione non verificata; ← mittente, → destinatario, # numero, ∅ vuoto.",
         "data": {
           "review": "Messaggi selezionati · anteprima",
           "confirm": "Ho controllato il registro e confermo l'eliminazione definitiva dei soli messaggi selezionati"
@@ -148,11 +239,14 @@
         "data": {
           "recipient": "Destinatario",
           "message": "Messaggio"
+        },
+        "data_description": {
+          "message": "Massimo 70 unità UTF-16, senza emoji o caratteri non supportati."
         }
       },
       "reply_select": {
         "title": "Rispondi a un messaggio",
-        "description": "Solo mittenti con numero internazionale verificabile; nessun prefisso aggiunto in automatico. Seleziona un messaggio.",
+        "description": "Solo mittenti con numero internazionale verificabile; nessun prefisso aggiunto in automatico. Seleziona un messaggio. Legenda: ↓ ricevuto, ↑ inviato, ? direzione non verificata; ← mittente, → destinatario, # numero, ∅ vuoto.",
         "data": {
           "reply": "SMS ricevuto"
         }
@@ -162,14 +256,47 @@
         "description": "Destinatario: {recipient}. L'invio richiederà conferma separata.",
         "data": {
           "message": "Risposta"
+        },
+        "data_description": {
+          "message": "Massimo 70 unità UTF-16, senza emoji o caratteri non supportati."
         }
       },
       "manual_confirm": {
         "title": "Conferma invio SMS",
-        "description": "Destinatario: {recipient}. {previous} Un solo invio, eventuali costi SIM. Se modifichi l’anteprima la conferma viene bloccata.",
+        "description": "Destinatario: {recipient}. Esito precedente: {previous}. — nessun tentativo; × non iniziato; ⚠ almeno un tentativo conservato ha esito incerto: controlla il registro prima di autorizzare un nuovo invio; ✓ accettato dal router: verifica la consegna. Un solo invio, eventuali costi SIM. Se modifichi l’anteprima la conferma viene bloccata.",
         "data": {
           "review": "Testo da inviare · anteprima",
           "confirm": "Ho verificato l'esito precedente e autorizzo un solo SMS a questo numero"
+        }
+      },
+      "verify_uncertain": {
+        "title": "Verifica invio SMS",
+        "description": "Esito precedente incerto. Controlla il registro SMS prima di autorizzare una nuova operazione. Evita di ripetere l’operazione precedente finché non ne hai verificato l’esito. Destinatario: {recipient}. SMS di prova: VZ FRITZ SMS: test autorizzato. Può comportare costi SIM. Esito precedente: {previous}. — nessun tentativo; × non iniziato; ⚠ almeno un tentativo conservato ha esito incerto: controlla il registro prima di autorizzare un nuovo invio; ✓ accettato dal router: verifica la consegna. Confermando autorizzi un solo nuovo invio, dopo aver verificato eventuali tentativi precedenti.",
+        "data": {
+          "confirm": "Ho verificato gli eventuali tentativi precedenti e autorizzo un solo SMS"
+        }
+      },
+      "manual_confirm_uncertain": {
+        "title": "Conferma invio SMS",
+        "description": "Esito precedente incerto. Controlla il registro SMS prima di autorizzare una nuova operazione. Evita di ripetere l’operazione precedente finché non ne hai verificato l’esito. Destinatario: {recipient}. Esito precedente: {previous}. — nessun tentativo; × non iniziato; ⚠ almeno un tentativo conservato ha esito incerto: controlla il registro prima di autorizzare un nuovo invio; ✓ accettato dal router: verifica la consegna. Un solo invio, eventuali costi SIM. Se modifichi l’anteprima la conferma viene bloccata.",
+        "data": {
+          "review": "Testo da inviare · anteprima",
+          "confirm": "Ho verificato l'esito precedente e autorizzo un solo SMS a questo numero"
+        }
+      },
+      "delete_confirm_uncertain": {
+        "title": "Conferma eliminazione definitiva",
+        "description": "Esito precedente incerto. Controlla il registro SMS prima di autorizzare una nuova operazione. Evita di ripetere l’operazione precedente finché non ne hai verificato l’esito. Eliminerai {count} SMS dal router. Non sarà possibile recuperarli. Esito precedente: {previous}. — nessun tentativo; ✓ cancellazione verificata; ⚠ esito incerto; ◐ cancellazione parziale; ↻ registro cambiato; × operazione interrotta. Verificati: {confirmed}; incerti: {uncertain}; non tentati: {remaining}. Controlla il registro e l’anteprima. Se modifichi l’anteprima la conferma viene bloccata. Legenda: ↓ ricevuto, ↑ inviato, ? direzione non verificata; ← mittente, → destinatario, # numero, ∅ vuoto.",
+        "data": {
+          "review": "Messaggi selezionati · anteprima",
+          "confirm": "Ho controllato il registro e confermo l'eliminazione definitiva dei soli messaggi selezionati"
+        }
+      },
+      "verify_wait": {
+        "title": "Invio temporaneamente in pausa",
+        "description": "Nessun SMS inviato da questa richiesta. È una pausa di sicurezza prevista per proteggere il limite giornaliero. Tempo residuo stimato: {wait_minutes} min. Lettura e polling non sono bloccati da questa pausa. Riapri Verifica invio SMS dopo l’attesa; non occorre riprovare adesso.",
+        "menu_options": {
+          "init": "Torna alle funzioni SMS"
         }
       }
     },
@@ -179,7 +306,7 @@
       "test_incomplete": "Esito non confermato. Non ripetere da questa schermata. Controlla il registro e riapri la verifica solo se necessario.",
       "invalid_selection": "Seleziona da 1 a 10 messaggi validi.",
       "delete_confirmation_required": "Conferma esplicitamente la cancellazione definitiva.",
-      "manual_invalid": "Numero internazionale o testo non valido (max 70 caratteri).",
+      "manual_invalid": "Numero internazionale o testo non valido (max 70 unità UTF-16).",
       "manual_confirmation_required": "Conferma esplicitamente il singolo invio.",
       "preview_changed": "Anteprima modificata. Ripristina il testo originale o ricomincia.",
       "test_not_started": "Test non iniziato: nessun SMS inviato. Controlla autorizzazioni, collegamento e registro, poi chiudi e riapri la verifica.",
@@ -188,10 +315,17 @@
       "test_not_started_journal_full": "Test non iniziato: nessun SMS inviato. Il registro SMS contiene 100 o più messaggi: controllalo dall’interfaccia nativa del FRITZ!Box prima di riaprire la verifica.",
       "test_not_started_journal_unavailable": "Test non iniziato: nessun SMS inviato. Il router non ha fornito il registro SMS. Chiudi e riapri la verifica.",
       "test_not_started_journal_unreadable": "Test non iniziato: nessun SMS inviato. Il formato del registro SMS non è riconosciuto.",
-      "test_not_started_clock_hold": "Test non iniziato: nessun SMS inviato. Attesa prudenziale dopo variazione dell’orologio, riavvio o migrazione (fino a 60 minuti).",
-      "test_not_started_quota": "Test non iniziato: nessun SMS inviato. Limite di invio: attendi almeno un minuto; massimo cinque tentativi ogni ora.",
+      "test_not_started_clock_hold": "Test non iniziato: nessun SMS inviato. Attesa prudenziale residua ereditata o dovuta allo storico precedente.",
+      "test_not_started_quota": "Invio non iniziato: quota raggiunta. Nessun nuovo tentativo prenotato. Tra prenotazioni deve trascorrere almeno un minuto e valgono le finestre mobili di un’ora e 24 ore. Nessun SMS inviato. Attesa minima residua per il limite rilevato (secondi, — se ignota): {wait_seconds}.",
       "test_not_started_quota_store": "Test non iniziato: nessun SMS inviato. Il registro locale della quota non è disponibile o non è valido.",
-      "test_not_started_previous_changed": "Test non iniziato: nessun SMS inviato. L’esito precedente è cambiato: riapri la verifica e ricontrollalo."
+      "test_not_started_previous_changed": "Test non iniziato: nessun SMS inviato. L’esito precedente è cambiato: riapri la verifica e ricontrollalo.",
+      "invalid_quota_profile": "Seleziona un profilo quota valido.",
+      "invalid_poll_interval": "Seleziona un intervallo valido e abilita la lettura per attivare il polling.",
+      "test_not_started_session_margin": "Invio non iniziato: tempo residuo della sessione insufficiente. Aggiorna e riconferma. Nessun tentativo prenotato nella quota.",
+      "test_not_started_session_margin_reserved": "Invio non iniziato: tempo residuo della sessione insufficiente. Aggiorna e riconferma. Un tentativo prenotato conta nella quota.",
+      "test_not_started_reply_changed": "Invio non iniziato: il messaggio di origine è cambiato. Aggiorna e ricontrolla. Un tentativo prenotato conta nella quota.",
+      "test_not_started_login_confirmation_required": "Invio non iniziato: completa la riautenticazione del router in Home Assistant. Nessun nuovo tentativo prenotato.",
+      "test_not_started_block_time": "Invio non iniziato: il router ha richiesto una pausa di autenticazione. Un tentativo prenotato conta nella quota. Se l’accesso non è stato confermato, completa la riautenticazione manuale dopo lo sblocco."
     },
     "abort": {
       "journal_closed": "Registro chiuso, nessun testo salvato.",
@@ -218,8 +352,8 @@
       "manual_not_started_journal_full": "Invio non iniziato: il registro SMS contiene 100 o più messaggi. Controllalo dall’interfaccia nativa del FRITZ!Box.",
       "manual_not_started_journal_unavailable": "Invio non iniziato: il router non ha fornito il registro SMS.",
       "manual_not_started_journal_unreadable": "Invio non iniziato: il formato del registro SMS non è riconosciuto.",
-      "manual_not_started_clock_hold": "Invio non iniziato: attesa prudenziale dopo variazione dell’orologio, riavvio o migrazione (fino a 60 minuti).",
-      "manual_not_started_quota": "Invio non iniziato: limite di invio. Attendi almeno un minuto; massimo cinque tentativi ogni ora.",
+      "manual_not_started_clock_hold": "Invio non iniziato: attesa prudenziale residua ereditata o dovuta allo storico precedente.",
+      "manual_not_started_quota": "Invio non iniziato: quota raggiunta. Nessun nuovo tentativo prenotato. Tra prenotazioni deve trascorrere almeno un minuto e valgono le finestre mobili di un’ora e 24 ore. Attesa minima residua per il limite rilevato (secondi, — se ignota): {wait_seconds}.",
       "manual_not_started_quota_store": "Invio non iniziato: il registro locale della quota non è disponibile o non è valido.",
       "manual_not_started_previous_changed": "Invio non iniziato: l’esito precedente è cambiato. Riapri e ricontrollalo.",
       "delete_status_none": "Nessun tentativo di cancellazione precedente.",
@@ -228,8 +362,36 @@
       "delete_status_partial": "Cancellazione parziale. Verificati: {confirmed}. Incerti: {uncertain}. Non tentati: {remaining}.",
       "delete_status_changed": "Registro cambiato. Verificati: {confirmed}. Incerti: {uncertain}. Non tentati: {remaining}.",
       "delete_status_unavailable": "Operazione interrotta. Verificati: {confirmed}. Incerti: {uncertain}. Non tentati: {remaining}.",
-      "delete_status_store_error": "Registro esito non disponibile. Cancellazione bloccata; verifica il LAB.",
-      "delete_result_partial": "Cancellazione parziale. Verificati: {confirmed}. Incerti: {uncertain}. Non tentati: {remaining}."
+      "delete_status_store_error": "Registro esiti non disponibile. Cancellazione bloccata; verifica la disponibilità e integrità del registro locale.",
+      "delete_result_partial": "Cancellazione parziale. Verificati: {confirmed}. Incerti: {uncertain}. Non tentati: {remaining}.",
+      "manual_not_started_session_margin": "Invio non iniziato: tempo residuo della sessione insufficiente. Aggiorna e riconferma. Nessun tentativo prenotato nella quota.",
+      "manual_not_started_session_margin_reserved": "Invio non iniziato: tempo residuo della sessione insufficiente. Aggiorna e riconferma. Un tentativo prenotato conta nella quota.",
+      "manual_not_started_reply_changed": "Invio non iniziato: il messaggio di origine è cambiato. Aggiorna e ricontrolla. Un tentativo prenotato conta nella quota.",
+      "manual_not_started_login_confirmation_required": "Invio non iniziato: completa la riautenticazione del router in Home Assistant. Nessun nuovo tentativo prenotato.",
+      "manual_not_started_block_time": "Invio non iniziato: il router ha richiesto una pausa di autenticazione. Un tentativo prenotato conta nella quota. Se l’accesso non è stato confermato, completa la riautenticazione manuale dopo lo sblocco.",
+      "delete_result_store_unavailable": "Registro degli esiti non disponibile. Eliminati e verificati: {confirmed}. Incerti: {uncertain}. Non tentati: {remaining}. Controlla il registro locale prima di riprovare."
+    }
+  },
+  "selector": {
+    "quota_profile": {
+      "options": {
+        "prudente": "Prudente (1/min, 5/h, 20/24h)",
+        "domotica": "Domotica (1/min, 12/h, 30/24h)"
+      }
+    },
+    "poll_interval": {
+      "options": {
+        "off": "Disattivato",
+        "15": "15 min",
+        "30": "30 min (consigliato)",
+        "60": "60 min"
+      }
+    }
+  },
+  "services": {
+    "delivery_status": {
+      "name": "Ultimo esito SMS FRITZ!Box",
+      "description": "Restituisce solo l’ultimo esito del tentativo, senza destinatario o testo. Un esito incerto non deve essere ritentato automaticamente."
     }
   }
 }

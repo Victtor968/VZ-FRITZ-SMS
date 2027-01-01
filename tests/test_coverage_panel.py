@@ -7,7 +7,8 @@ import asyncio
 import socket
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
+from pathlib import Path
 
 import voluptuous as vol
 from aiohttp import web, ClientSession
@@ -20,7 +21,7 @@ from homeassistant.setup import async_setup_component
 
 from custom_components import vz_fritz_sms as integration
 from custom_components.vz_fritz_sms import config_flow, panel_api, panel_host
-from custom_components.vz_fritz_sms.router import RouterClient, RouterError
+from custom_components.vz_fritz_sms.router import RouterClient, RouterError, SendUncertain, SendUncertainAuth, SendPreflightError
 from tests.check_sms_management_runtime import ManagementMock
 from tests.test_protocol import make_tls, SECRET, PASSWORD, TARGET
 
@@ -56,9 +57,11 @@ class RealCorePanelTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.session.close)
 
         def create(hass, data):
-            return RouterClient(base, bytes.fromhex(data["certificate_sha256"]), data["username"],
+            client = RouterClient(base, bytes.fromhex(data["certificate_sha256"]), data["username"],
                                 data["password"], data["token"], self.session,
                                 lock=integration._state(hass)["io_lock"])
+            integration._track_block_time(hass, client)
+            return client
 
         for module in (integration, config_flow):
             patcher = patch.object(module, "create_client", create)
@@ -118,6 +121,14 @@ class PanelHostTests(RealCorePanelTests):
                 patch.object(panel_host, "__file__", empty + "/panel_host.py"):
             self.assertFalse(await panel_host.async_register(self.hass))
         self.assertNotIn(panel_host.PANEL_PATH, self.hass.data.get("frontend_panels", {}))
+        self.assertNotIn("panel_controller", state)
+        with tempfile.TemporaryDirectory() as partial:
+            frontend = Path(partial) / "frontend"
+            frontend.mkdir()
+            for name in ("vz-sms-panel.js", "vz-sms-host.js"):
+                (frontend / name).touch()
+            with patch.object(panel_host, "__file__", str(Path(partial) / "panel_host.py")):
+                self.assertFalse(await panel_host.async_register(self.hass))
         self.assertNotIn("panel_controller", state)
 
     async def test_full_frontend_publishes_admin_only_enabled_panel(self):
@@ -181,7 +192,7 @@ class PanelWebSocketTests(RealCorePanelTests):
         budget._clock = budget._monotonic = lambda: 100000.0
         loaded = await self.ok(admin, "load")
         if loaded["clockHoldSeconds"]:
-            budget._clock = budget._monotonic = lambda: 103700.0
+            budget._clock = budget._monotonic = lambda: 186400.0
             loaded = await self.ok(admin, "load")
         self.assertTrue(loaded["manualEnabled"] and loaded["deleteEnabled"])
         preview = await self.ok(admin, "prepare_send", recipient=TARGET, text="Synthetic panel")
@@ -407,20 +418,22 @@ class NotifyTests(RealCorePanelTests):
         budget = integration._state(self.hass)["budget"]
         budget._clock = budget._monotonic = lambda: 100000.0
         if await budget.clock_hold_seconds():
-            budget._clock = budget._monotonic = lambda: 103700.0
+            budget._clock = budget._monotonic = lambda: 186400.0
 
     async def test_unverified_entity_is_unavailable_and_sends_nothing(self):
         self.assertFalse(self.entity().available)
         self.assertEqual(self.hass.states.get(self.entity().entity_id).state, "unavailable")
-        with self.assertRaisesRegex(HomeAssistantError, "non verificato"):
+        with self.assertRaises(HomeAssistantError) as translated:
             await self.entity().async_send_message("x")
+        self.assertEqual(translated.exception.translation_key, "notify_other")
         self.assertEqual(self.mock.sends, [])
 
     async def test_admin_context_sends_once_and_title_is_refused(self):
         await self.verify()
         self.assertTrue(self.entity().available)
-        with self.assertRaisesRegex(HomeAssistantError, "titolo"):
+        with self.assertRaises(HomeAssistantError) as rejected:
             await self.notify(title="No")
+        self.assertEqual(rejected.exception.translation_key, "notify_title")
         self.assertEqual(self.mock.sends, [])
         await self.notify(context=Context(user_id=(await self.user("admin")).id))
         self.assertEqual(self.mock.sends, [(TARGET, "Synthetic notify")])
@@ -429,8 +442,9 @@ class NotifyTests(RealCorePanelTests):
         await self.verify()
         entity = self.entity()
         entity.async_set_context(Context(user_id="synthetic-unknown"))
-        with self.assertRaisesRegex(HomeAssistantError, "Autorizzazione Notify revocata"):
+        with self.assertRaises(HomeAssistantError) as translated:
             await entity.async_send_message("x")
+        self.assertEqual(translated.exception.translation_key, "notify_other")
         self.assertEqual(self.mock.sends, [])
 
     async def test_denied_login_latches_entity_and_revokes_sending(self):
@@ -438,8 +452,9 @@ class NotifyTests(RealCorePanelTests):
         entity = self.entity()
         client = self.entry.runtime_data.client
         client.password = "synthetic wrong"
-        with self.assertRaisesRegex(HomeAssistantError, "negato"):
+        with self.assertRaises(HomeAssistantError) as translated:
             await entity.async_send_message("x")
+        self.assertEqual(translated.exception.translation_key, "notify_auth")
         await self.hass.async_block_till_done()
         self.assertFalse(entity.available)
         self.assertFalse(self.entry.options["verified_send"])
@@ -448,6 +463,42 @@ class NotifyTests(RealCorePanelTests):
     async def test_send_disabled_creates_no_entity(self):
         await self.set_options(enable_send=False)
         self.assertEqual(self.entry.runtime_data.notify_entities, [])
+
+
+    async def test_notify_translated_uncertain_and_preflight_errors(self):
+        await self.verify()
+        entity = self.entity()
+        for error, key in (
+            (SendUncertain("uncertain"), "notify_uncertain"),
+            (SendPreflightError("blocked", "quota"), "notify_quota"),
+            (SendPreflightError("blocked", "quota", wait_seconds=17), "notify_quota"),
+            (SendPreflightError("blocked", "quota", wait_seconds="PRIVATE_CANARY"), "notify_quota"),
+            (SendPreflightError("blocked", "session_margin"), "notify_session_margin"),
+            (SendPreflightError("blocked", "session_margin_reserved"), "notify_session_margin_reserved"),
+            (SendPreflightError("blocked", "reply_changed"), "notify_reply_changed"),
+            (SendPreflightError("blocked", "block_time"), "notify_block_time"),
+            (SendPreflightError("unknown reason", "PRIVATE_CANARY"), "notify_failed"),
+            (SendPreflightError("malformed reason", None), "notify_failed"),
+            (SendUncertainAuth("uncertain auth"), "notify_uncertain_auth"),
+        ):
+            with patch.object(entity.runtime, "send_sms", new=AsyncMock(side_effect=error)):
+                with self.assertRaises(HomeAssistantError) as caught:
+                    await entity.async_send_message("Synthetic")
+                self.assertEqual(caught.exception.translation_domain, integration.DOMAIN)
+                self.assertEqual(caught.exception.translation_key, key)
+                if key == "notify_quota":
+                    self.assertEqual(caught.exception.translation_placeholders, {"wait_seconds": str(error.wait_seconds) if error.wait_seconds is not None else "—"})
+            self.assertEqual(self.mock.sends, [])
+        original_runtime = entity.runtime
+        self.assertFalse(entity.available)
+        self.assertFalse(self.entry.options["verified_send"])
+        await self.hass.async_block_till_done()
+        self.assertTrue(original_runtime._retired)
+        self.assertIsNot(self.entry.runtime_data, original_runtime)
+        self.assertEqual(self.entry.state.value, "loaded")
+        self.assertFalse(self.entry.options["verified_send"])
+        self.assertFalse(self.entity().available)
+        self.assertEqual(self.mock.sends, [])
 
 
 if __name__ == "__main__":

@@ -79,6 +79,7 @@
   "render failure after handed-off token cancels once, even if context changes",
   "modal cleanup render exception cancels token exactly once",
   "partial delete counts visible, uncertain operation remains blocked until review",
+  "legacy transition is informative and sending stays available",
   "journal near capacity visible and full capacity blocks manual send",
   "specific preflight reason stays visible with safe text and no automatic retry",
   "unknown direction filter is explicit, conditional and never grants deletion",
@@ -98,5 +99,18 @@
   "clock hold survives cancelled preview until clean reload at 390",
   "quota unavailable survives cancelled preview until clean reload at 390",
   "combined warnings expire on TTL, revocation and actor change at 390",
-  "host load accepts only exact capacity code and clears data at 390"
+  "host load accepts only exact capacity code and clears data at 390",
+  "locale preference, fallback and catalog interpolation",
+  "runtime language change preserves draft and lease, revokes unread consent",
+  "locale change during confirmation preserves exactly once and localizes terminal outcome",
+  "unknown server failure text never enters localized surface",
+  "locale change during preparation cancels late token",
+  "warning and previous changed register follow locale with no reload",
+  "host demo language follows HA without replacing view or service call",
+  "synthetic render matrix IT EN fallback pseudo with font stress",
+  "preflight codes are localized and arbitrary reason or historical message is ignored",
+  "store availability and interrupted deletion differ; numeric quota wait is bounded",
+  "control replacement metadata is translated without changing SMS or authorizing deletion",
+  "localized dates preserve exact source in deletion preview and reject malformed metadata",
+  "demo status does not rewrite on repeated HA updates and revocation is safe"
 ]

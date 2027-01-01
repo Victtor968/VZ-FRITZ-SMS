@@ -15,11 +15,12 @@ WS_TEXT='LAB_WEBSOCKET_392847'
 MANUAL_NUMBER='+390000891271'
 
 class Router(MockRouter):
+    poll_text = INBOX
     async def handle(self,request):
         data=dict(await request.post()) if request.method=='POST' else dict(request.query)
         result=await super().handle(request)
         if data.get('page')=='smsList':
-            return web.json_response({'data':{'smsListData':{'messages':[{'text':INBOX,'sender':NUMBER,'direction':'incoming'}]}}})
+            return web.json_response({'data':{'smsListData':{'messages':[{'text':self.poll_text,'sender':NUMBER,'direction':'incoming'}]}}})
         return result
 class CountLog(logging.Handler):
     def __init__(self):super().__init__();self.inbox=0;self.number=0;self.out=0;self.extra=[NATIVE,WS_TEXT,MANUAL_NUMBER];self.leaks=0
@@ -146,11 +147,23 @@ async def main():
           assert await hass.config_entries.async_reload(entry.entry_id)
           await hass.async_block_till_done()
           eid=hass.states.async_entity_ids('notify')[0];status,_=await post('/api/services/notify/send_message',{'entity_id':eid,'message':OUT},tokens[1]);assert status==200 and mock.sends[-1]==OUT;print('HTTP_ORDINARY_AUTHORIZED_NOTIFY_EFFECT PASS',flush=True)
+          hass.config_entries.async_update_entry(entry,options={**entry.options,"poll_interval":"15"})
+          await hass.async_block_till_done()
+          poller=entry.runtime_data.poller
+          observed=[]
+          remove=hass.bus.async_listen('vz_fritz_sms_incoming_observed',lambda event:observed.append(event.data))
+          cap.extra.append("SYNTHETIC_POLL_CANARY_7384")
+          await poller.async_refresh()
+          mock.poll_text=cap.extra[-1]
+          await poller.async_refresh()
+          await hass.async_block_till_done()
+          assert observed==[{}]
+          remove()
           await hass.async_block_till_done();await get_instance(hass).async_block_till_done();await asyncio.sleep(2);await get_instance(hass).async_block_till_done()
           from custom_components.vz_fritz_sms.diagnostics import async_get_config_entry_diagnostics
-          diag=await async_get_config_entry_diagnostics(hass,entry);assert set(diag)=={'read_enabled','send_enabled','send_verified','runtime_active'} and all(type(v) is bool for v in diag.values());assert all(c not in json.dumps(diag) for c in (INBOX,NUMBER,OUT,SECRET,PASSWORD,TARGET));print('DIAGNOSTICS_ALLOWLIST PASS',flush=True)
+          diag=await async_get_config_entry_diagnostics(hass,entry);assert set(diag)=={'read_enabled','send_enabled','send_verified','runtime_active','quota_profile_valid','quota_domotica','quota_available','quota_hold_clear','quota_store_blocked','quota_clock_blocked','polling_active','polling_stale','polling_stopped','polling_stop_reason','login_confirmation_required'} and diag['polling_stop_reason']=='none' and diag['polling_active'] and all(type(v) is bool for k,v in diag.items() if k!='polling_stop_reason');assert all(c not in json.dumps(diag) for c in (INBOX,NUMBER,OUT,SECRET,PASSWORD,TARGET));print('DIAGNOSTICS_ALLOWLIST PASS',flush=True)
           states=json.dumps([s.as_dict() for s in hass.states.async_all()],default=str);bus=json.dumps(events,default=str)
-          counts=await asyncio.to_thread(count_db,db,[INBOX,NUMBER,OUT,MARK,*cap.extra]);assert counts[MARK]>0, 'Recorder control not persisted';assert INBOX not in states and NUMBER not in states and OUT not in states
+          counts=await asyncio.to_thread(count_db,db,[INBOX,NUMBER,OUT,MARK,'vz_fritz_sms_incoming_observed',*cap.extra]);assert counts[MARK]>0, 'Recorder control not persisted';assert counts['vz_fritz_sms_incoming_observed']>0, 'Polling observation event not persisted';assert INBOX not in states and NUMBER not in states and OUT not in states
           assert INBOX not in bus and NUMBER not in bus and OUT in bus;assert counts[INBOX]==0 and counts[NUMBER]==0 and cap.inbox==0 and cap.number==0
           traces=json.dumps([t.as_extended_dict() for bucket in hass.data.get(DATA_TRACE,{}).values() for t in bucket.runs.values()],default=str)
           assert cap.leaks==0

@@ -61,13 +61,151 @@ class BudgetTests(unittest.IsolatedAsyncioTestCase):
         b=self.budget();self.assertEqual((await b.status())['last_outcome'],'router_accepted')
         with self.assertRaises(RouterError):await b.reserve()
         self.assertTrue(b.marker.exists());self.now+=60
-        # The v2 clock contract is intentionally stricter for historical v1
-        # ledgers: no trustworthy elapsed time exists until an hour passes.
-        with self.assertRaisesRegex(RouterError,'migrazione'):await b.reserve()
-        self.assertEqual((await b.status())['attempt_id'],1)
-        self.now+=3599
-        with self.assertRaisesRegex(RouterError,'attesa prudenziale'):await self.budget().reserve()
-        self.now+=1;self.assertEqual(await self.budget().reserve(),2)
+        self.assertEqual(await b.reserve(),2)
+        self.assertEqual((await b.status())['attempt_id'],2)
+
+    async def test_competing_transaction_cannot_read_before_writer_commit(self):
+        import threading
+        first=self.budget()
+        await first.reserve()
+        self.now+=60
+        second=self.budget()
+        first_read=threading.Event()
+        release=threading.Event()
+        second_begin=threading.Event()
+        second_read=threading.Event()
+        def instrument(budget, label):
+            connect=budget._connect
+            def wrapped(mode='rw'):
+                conn=connect(mode)
+                def trace(sql):
+                    if label=="second" and sql.startswith("BEGIN"):
+                        second_begin.set()
+                    if sql.startswith("SELECT logical FROM quota_time WHERE logical>"):
+                        if label=="first":
+                            first_read.set()
+                            release.wait(5)
+                        else:
+                            second_read.set()
+                conn.set_trace_callback(trace)
+                return conn
+            budget._connect=wrapped
+        instrument(first,"first")
+        instrument(second,"second")
+        task1=asyncio.create_task(first.reserve())
+        task2=None
+        try:
+            self.assertTrue(await asyncio.to_thread(first_read.wait,5))
+            task2=asyncio.create_task(second.reserve())
+            self.assertTrue(await asyncio.to_thread(second_begin.wait,5))
+            self.assertFalse(await asyncio.to_thread(second_read.wait,.15))
+        finally:
+            release.set()
+            outcomes=await asyncio.gather(task1,*([] if task2 is None else [task2]),return_exceptions=True)
+        self.assertEqual(outcomes[0],2)
+        self.assertIsInstance(outcomes[1],RouterError)
+        self.assertTrue(second_read.is_set())
+
+    async def test_daily_boundaries_and_profile_changes(self):
+        b=self.budget()
+        for hour in range(4):
+            for minute in range(5):
+                self.now=6000+hour*3600+minute*60
+                ident=await b.reserve()
+                await b.settle(ident,'not_started')
+        self.now=6000+86399
+        with self.assertRaisesRegex(RouterError,'giornaliero'):await b.reserve()
+        b.profile='domotica'
+        await b.settle(await b.reserve(),'not_started')
+        b.profile='prudente'
+        self.now+=60
+        with self.assertRaisesRegex(RouterError,'giornaliero'):await b.reserve()
+        # A separate verified fresh ledger exercises all 30 attempts at once.
+        b=AttemptBudget(self.path.with_name('domotica.db'))
+        b._clock=b._monotonic=lambda:self.now
+        b._boot_id=self.budget()._boot_id
+        b.profile='domotica'
+        start=self.now
+        for hour in range(3):
+            for minute in range(12 if hour<2 else 6):
+                self.now=start+hour*3600+minute*60
+                await b.settle(await b.reserve(),'not_started')
+            if hour<2:
+                self.now+=60
+                with self.assertRaisesRegex(RouterError,'orario'):await b.reserve()
+        self.now=start+86399
+        with self.assertRaisesRegex(RouterError,'giornaliero'):await b.reserve()
+        self.now+=1
+        await b.reserve()
+        b.profile='prudente'
+        self.now+=60
+        with self.assertRaisesRegex(RouterError,'giornaliero'):await b.reserve()
+
+    async def test_unknown_profile_and_hot_loss_latch(self):
+        b=self.budget()
+        for profile in ('unknown',[],None):
+            b.profile=profile
+            with self.assertRaisesRegex(RouterError,'Profilo'):await b.reserve()
+            with self.assertRaisesRegex(RouterError,'Profilo'):await b.clock_hold_seconds()
+        b.profile='prudente'
+        await b.reserve()
+        original=self.path.read_bytes()
+        marker=b.marker.read_bytes()
+        self.path.unlink();b.marker.unlink()
+        with self.assertRaisesRegex(RouterError,'Integrità'):await b.reserve()
+        self.path.write_bytes(original);b.marker.write_bytes(marker)
+        with self.assertRaisesRegex(RouterError,'Integrità'):await b.status()
+
+    async def test_empty_legacy_migration_and_live_schema_rollback(self):
+        with closing(sqlite3.connect(self.path)) as conn, conn:
+            conn.execute("CREATE TABLE attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, state TEXT NOT NULL CHECK(state IN ('reserved','not_started','uncertain','router_accepted')))")
+            conn.execute('PRAGMA user_version=1')
+        b=self.budget()
+        self.assertEqual(await b.reserve(),1)
+        with closing(sqlite3.connect(self.path)) as conn, conn:
+            conn.execute('PRAGMA user_version=2')
+        with self.assertRaisesRegex(RouterError,'Versione'):await b.reserve()
+
+    async def test_v2_transition_preserves_id_outcome_and_age(self):
+        b=self.budget()
+        await b.settle(await b.reserve(),'uncertain')
+        with closing(sqlite3.connect(self.path)) as conn, conn:
+            conn.execute('PRAGMA user_version=2')
+        # A live process must reject the downgrade. Model a historical v2
+        # installation at a distinct path, with the same rows and marker.
+        with self.assertRaises(RouterError):
+            await self.budget().status()
+        historical=self.path.with_name('historical-v2.db')
+        from custom_components.vz_fritz_sms.budget import _CREATE,_CLOCK_CREATE
+        with closing(sqlite3.connect(historical)) as db,db:
+            db.execute(_CREATE);db.execute(_CLOCK_CREATE)
+            db.execute("INSERT INTO attempts(at,state) VALUES (?,'uncertain')",(self.now,))
+            db.execute('INSERT INTO clock_guard VALUES (1,?,?,?,?,?)',(b._boot_id(),self.now,self.now,0,0))
+            db.execute('PRAGMA user_version=2')
+        historical.with_name(historical.name+'.initialized').write_bytes(b.marker.read_bytes())
+        self.path=historical;b=self.budget()
+        original=await b.status()
+        self.assertEqual(await b.clock_hold_seconds(),0)
+        self.assertEqual(await b.status(),original)
+        self.now+=59
+        with self.assertRaisesRegex(RouterError,'almeno un minuto'):await b.reserve()
+        self.now+=1;self.assertEqual(await b.reserve(),2)
+        self.assertEqual((await b.status())['review_outcome'],'uncertain')
+
+    async def test_fresh_invalid_clock_and_stale_intent_preserve_safe_initialization(self):
+        b=self.budget()
+        now=self.now
+        self.now=float('nan')
+        with self.assertRaisesRegex(RouterError,'Orologio'):await b.reserve()
+        self.now=now
+        self.assertEqual(await b.reserve(),1)
+        self.assertEqual((await b.status())['last_outcome'],'uncertain')
+        b=AttemptBudget(self.path.with_name('stale.db'))
+        b._clock=b._monotonic=lambda:self.now
+        b._boot_id=self.budget()._boot_id
+        with self.assertRaisesRegex(RouterError,'Ultimo esito'):await b.reserve((1,'uncertain'))
+        self.assertEqual(await b.reserve((None,'none')),1)
+
     def test_journal_strict_schema(self):
         for obj in ([{'text':None}],[{'text':'x','direction':'unexpected'}],[{'text':'x','direction':'incoming','outgoing':True}],[{'text':'x','body':'y'}]):
             with self.assertRaises(RouterError):journal_fields(obj)

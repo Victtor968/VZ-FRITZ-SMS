@@ -1,4 +1,8 @@
-# Manuale illustrato VZ FRITZ SMS 0.5.0
+# Manuale illustrato VZ FRITZ SMS
+
+[English](en/Manual.md) · [Installazione](INSTALL-GITHUB.md) · [FAQ](FAQ.md)
+
+Le schermate storiche riguardano v0.5.0. Polling, quota v4 e nuova localizzazione appartengono al candidato 0.5.2.
 
 La guida è per FRITZ!Box 6850 LTE con FRITZ!OS 8.25 e Home Assistant Core 2026.12.4, verificati fisicamente. Altre combinazioni possono richiedere passaggi diversi. Per prima cosa verifica sul router che la SIM e il firmware supportino SMS; controlla la tariffa. Non aprire porte Internet per l'integrazione. Da un browser collegato alla tua LAN accedi al router fidato.
 
@@ -39,12 +43,12 @@ Segui [l'installazione manuale da GitHub](INSTALL-GITHUB.md), poi cerca **VZ FRI
 
 Per cominciare lascia attiva solo la lettura; invio e cancellazione sono consensi distinti. Se configuri un destinatario Notify, deve essere un numero internazionale del destinatario autorizzato (`+` e prefisso internazionale). Completa la configurazione, apri la voce laterale **SMS**, premi Carica messaggi. Se il registro non compare, controlla certificato, credenziali e presenza della funzione nel router, senza bypassare la sicurezza.
 
-![Registro LAB sintetico, tema scuro](evidenze/lab/9a0a596-dark-390.png)
+[Registro LAB storico sintetico, tema scuro](evidenze/lab/9a0a596-dark-390.png)
 
 ## 5. Consultazione e gestione
 
-- Ricarica mostra lo stato del registro sul router, con avviso a 90 e blocco dell'invio a 100; non viene effettuato polling continuo. Filtra Tutti/Ricevuti/Inviati, cerca per numero o testo. Un mittente alfanumerico non consente una risposta con numero internazionale. Le direzioni ignote non sono indovinate.
-- Per abilitare l'invio: Impostazioni → Dispositivi e servizi → integrazione → Configura → Impostazioni. Attiva **Consenti invio SMS**, poi **Verifica invio SMS** e controlla il destinatario prima di autorizzare il solo SMS di prova. Conferma la ricezione sul telefono. La funzione manuale richiede anche **Consenti invio manuale a numero confermato (separato da Notify)**. Dalla plancia premi Nuovo SMS, scrivi testo e numero, rivedi e conferma; non inviare a numeri non verificati. Notify mantiene il suo destinatario configurato. La lunghezza conservativa massima è 70 caratteri, senza emoji/simboli non supportati dal router. Consulta [Notify e quota](NOTIFY-DISPONIBILITA-QUOTA.md) per blocchi e stato.
+- Ricarica mostra lo stato del registro sul router, con avviso a 90 e blocco dell'invio a 100; la plancia aggiorna su richiesta. In sviluppo Q02 è disponibile un’osservazione backend facoltativa, inizialmente disattivata ([guida e limiti](POLLING-SMS-Q02.md)). Filtra Tutti/Ricevuti/Inviati, cerca per numero o testo. Un mittente alfanumerico non consente una risposta con numero internazionale. Le direzioni ignote non sono indovinate.
+- Per abilitare l'invio: Impostazioni → Dispositivi e servizi → integrazione → Configura → Impostazioni. Attiva **Consenti invio SMS**, poi **Verifica invio SMS** e controlla il destinatario prima di autorizzare il solo SMS di prova. Conferma la ricezione sul telefono. La funzione manuale richiede anche **Consenti invio manuale a numero confermato (separato da Notify)**. Dalla plancia premi Nuovo SMS, scrivi testo e numero, rivedi e conferma; non inviare a numeri non verificati. Notify mantiene il suo destinatario configurato. La lunghezza conservativa massima è 70 unità UTF-16, senza emoji/simboli non supportati dal router. Consulta [Notify e quota](NOTIFY-DISPONIBILITA-QUOTA.md) per blocchi e stato.
 - Per cancellare abilita **Consenti cancellazione selettiva** in Impostazioni dell'integrazione. Apri un SMS e premi Rivedi eliminazione, oppure dal registro premi Seleziona (massimo 10 per operazione), controlla ogni anteprima, spunta il consenso e conferma. L'operazione è irreversibile. Se esito incerto, fermati e controlla il router. Non cancellare dati di terzi o usare cancellazione indiscriminata; un backup HA non recupera SMS eliminati. Dopo l'esito premi Ricarica.
 
 ### Verifica reale della cancellazione multipla su iPhone
@@ -66,3 +70,32 @@ Dopo un test autorizzato puoi usare da script/automazione l'azione nativa `notif
 ## 7. Sicurezza e ripristino
 
 Dopo un test puoi tornare in sola lettura, disabilitando invio, manuale ed eliminazione, affinché nessuna azione mutativa parta per errore. Non aggirare la guardia quota, non modificare database/marker a mano. Il backup HA non recupera i messaggi cancellati dal router. Gli SMS possono comportare costi SIM; per avvisi importanti verifica la disponibilità e predisponi un canale alternativo. Leggi [backup/rollback](ROLLBACK-QUOTA-SMS.md) e [rapporto di collaudo](RAPPORTO-LAB.md).
+
+
+## 8. Riconfigurazione e lingua
+
+Trova l’IP LAN nella panoramica rete del router o nei dettagli del gateway del dispositivo collegato. Per password/TOTP nuovi usa Riautenticazione quando richiesta oppure Riconfigura l’integrazione. Per IP o certificato usa Riconfigura dopo verifica indipendente dell’identità del router. Il flusso rifiuta il cambio simultaneo di IP e pin: ripristina temporaneamente l’indirizzo o certificato già verificato per cambiare un solo dato alla volta; se impossibile, conserva backup e ledger, disabilita tutto e configura nuovamente in sola lettura dopo rimozione dell’entry. La riautenticazione revoca verifica invio, invio manuale e cancellazione. Riabilita separatamente solo ciò che desideri; il test invio esplicito può comportare costo e il suo testo di prova fisso è in italiano.
+
+Nel candidato di sviluppo la plancia usa la lingua del profilo HA (IT, EN, fallback EN); il cambio lingua revoca un consenso ancora aperto. Consulta le [FAQ e risoluzione problemi](FAQ.md). I dati SMS restano nella lingua originaria. I form nativi spiegano i simboli neutri con una legenda nella lingua dell’utente: ✓ equivale ad accettazione router (non consegna), ⚠ a esito incerto. Le informazioni diagnostiche e gli identificatori di protocollo usano codici stabili.
+
+## 9. Polling e diagnosi (sviluppo)
+
+**Perché non vedo i messaggi caricarsi da soli?** Il polling osserva il registro in background e genera un evento per le automazioni quando rileva una variazione in ingresso dopo il primo ciclo di riferimento. Non aggiorna la plancia e non carica automaticamente i testi. Per consultare i messaggi premi **Carica messaggi** oppure **Ricarica**. Non serve tenere aperta la plancia affinché il polling funzioni; non è una garanzia di consegna o un avviso visivo automatico.
+
+Solo dopo la prova hardware autorizzata, in Impostazioni abilita lettura e scegli osservazione 15/30/60 minuti (30 consigliato); Off disattiva. Il primo ciclo stabilisce la baseline. L’evento `vz_fritz_sms_incoming_observed` è vuoto e non certifica nuovi SMS non letti; può essere registrato l’orario. Mancano ancora prove hardware direzione/new unread ed effetti smsList; le risposte SID/BlockTime vanno osservate naturalmente o simulate nel LAB, senza provocare un blocco reale. Nessun avviso garantito a HA spento. Dopo un arresto per BlockTime, autenticazione o saturazione, il polling resta fermo fino a reload esplicito dopo verifica della causa. Con SID zero e BlockTime positivo nel POST, la riautenticazione manuale riuscita è richiesta prima di riattivare gli accessi automatici nel processo corrente. Scarica diagnostica nativa per esaminare codici di stop; non condividere configurazioni o token. Usa `vz_fritz_sms.delivery_status` per l’ultimo esito, l’attesa effettiva e l’eventuale transizione quota, senza testo o numero. Consulta [polling](POLLING-SMS-Q02.md), [quota](ROLLBACK-QUOTA-SMS.md) e [FAQ](FAQ.md).
+
+
+### Esempio: avviso locale quando il polling osserva una variazione
+
+Dopo aver verificato il polling, puoi usare [il pacchetto di esempio italiano](../examples/incoming-observation-demo.yaml). Installa una sola variante linguistica. L’automazione è disattivata all’avvio e va attivata volontariamente in Impostazioni → Automazioni e scene; crea una notifica persistente in Home Assistant con ID fisso, senza inviare SMS, cambiare l’allarme o esporre numero e testo. In Strumenti per sviluppatori → Eventi, emetti `vz_fritz_sms_incoming_observed` con dati `{}` per provare solo il collegamento dell’automazione; non è una prova di ricezione o polling fisico. L’evento può provenire da altro codice HA: non è un comando autenticato e non garantisce un SMS nuovo o non letto. Disattiva l’esempio dopo la prova. [Dettagli e privacy](POLLING-SMS-Q02.md).
+
+### Esiti e quota nel candidato LAB
+
+Le prenotazioni effettuate prima di un blocco contano anche se l’SMS non è
+partito. La plancia distingue margine sessione insufficiente prima o dopo la
+prenotazione, messaggio di risposta cambiato e pausa di autenticazione. Il
+tempo residuo di quota, quando disponibile, indica il minimo per il limite
+rilevato e le altre finestre possono ancora bloccare. Un registro degli esiti
+non disponibile sospende la cancellazione; un'operazione interrotta richiede
+controllo del registro e degli esiti. La conferma nativa con esito precedente
+incerto presenta un avviso dedicato e richiede il consueto consenso.

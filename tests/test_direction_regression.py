@@ -10,11 +10,11 @@ class DirectionRegressions(unittest.TestCase):
     def test_verified_firmware_directions(self):
         messages=journal_fields([self.row(6,sender='SYNTHETIC IN'),self.row(0,receiver='SYNTHETIC OUT')])
         self.assertEqual([x['direction'] for x in messages],['incoming','outgoing'])
-        rendered=format_journal(messages,'it')
-        self.assertIn('Da: SYNTHETIC IN',rendered)
-        self.assertIn('A: SYNTHETIC OUT',rendered)
-        self.assertIn('Ricevuto',rendered)
-        self.assertIn('Inviato',rendered)
+        rendered=format_journal(messages)
+        self.assertIn('← SYNTHETIC IN',rendered)
+        self.assertIn('→ SYNTHETIC OUT',rendered)
+        self.assertIn('1. ↓',rendered)
+        self.assertIn('2. ↑',rendered)
 
     def test_unverified_status_and_shape_remain_unknown(self):
         rows=[self.row(2,sender='SYNTHETIC IN'),self.row(0,sender='SYNTHETIC'),self.row(6,receiver='SYNTHETIC'),self.row(True,sender='SYNTHETIC'),{'status':6,'sender':'SYNTHETIC','text':'x'},self.row(6,sender='SYNTHETIC',receiver='OTHER')]

@@ -6,24 +6,22 @@ beside an existing database. Nothing here recreates, truncates or resets a ledge
 Manual procedure when sending or status stays blocked:
 1. Stop Home Assistant. Copy the database, its "-journal" file (if any) and the
    ".initialized" marker together; never delete or rename any of them in place.
-2. Check the host clock (NTP). A persistent monotonic guard prevents a wall
-   clock jump or host reboot from shortening the quota. It holds sends for one
-   monotonic hour after a discontinuity or migration of historical v1 records;
-   further discontinuities restart the hold. Do not edit rows or clock metadata.
-   After a complete elapsed hold, the earlier attempt epoch is considered
-   expired for quota only; last outcome is preserved until the next attempt.
-   This also recovers a journal dated in the future after a clock correction.
+2. Preserve the clock metadata. Quota age advances only on a verified boot
+   using monotonic elapsed time. Unknown downtime receives no credit. Incomplete history may retain a justified safety hold. Never edit rows or clock metadata.
 3. Inspect only a second copy (PRAGMA quick_check; SELECT * FROM attempts).
 4. Database valid and present but marker truncated: write exactly the line
    VZ-SMS-QUOTA-v1 (with final newline) to the marker. Never do this without the
    database.
 5. Database missing, empty or corrupt: there is no supported unlock. Restoring an
    older backup loses recent attempts, so check the router log and wait at least
-   one hour before sending.
+   24 hours before sending.
 """
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import threading
+from functools import wraps
 import math
 import os
 import re
@@ -37,7 +35,10 @@ _STATES = frozenset({"reserved", "not_started", "uncertain", "router_accepted"})
 _MARKER = b"VZ-SMS-QUOTA-v1\n"
 _CLOCK_CREATE = "CREATE TABLE clock_guard (id INTEGER PRIMARY KEY CHECK(id=1), boot TEXT NOT NULL, wall REAL NOT NULL, mono REAL NOT NULL, not_before REAL NOT NULL, cutoff INTEGER NOT NULL)"
 _BOOT_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-_CLOCK_HOLD = 3600
+_CLOCK_HOLD = 86400
+_QUOTA_CREATE = "CREATE TABLE quota_clock (id INTEGER PRIMARY KEY, boot TEXT NOT NULL, mono REAL NOT NULL, logical REAL NOT NULL, hold REAL NOT NULL, transition REAL NOT NULL, excluded_through INTEGER NOT NULL)"
+_TIME_CREATE = "CREATE TABLE quota_time (id INTEGER PRIMARY KEY, logical REAL)"
+QUOTA_PROFILES = {"prudente": (5, 20), "domotica": (12, 30)}
 _CREATE = "CREATE TABLE attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, state TEXT NOT NULL CHECK(state IN ('reserved','not_started','uncertain','router_accepted')))"
 # One statement, one snapshot: the latest row and whether any retained row is still unresolved.
 _LATEST = "SELECT id,at,state,EXISTS(SELECT 1 FROM attempts WHERE state IN ('reserved','uncertain')) FROM attempts ORDER BY id DESC LIMIT 1"
@@ -51,17 +52,104 @@ def _outcomes(row) -> tuple[str, str]:
     return last, 'uncertain' if row[3] else last
 
 
+def _serialized(method):
+    @wraps(method)
+    def locked(self, *args, **kwargs):
+        with self._witness_lock:
+            try:
+                self._bind_lineage()
+            except (OSError, RuntimeError):
+                raise RouterError('Registro quota SMS non disponibile') from None
+            return method(self, *args, **kwargs)
+    return locked
+
+
+class _Lineage:
+    """Shared committed snapshots for one canonical file throughout Core lifetime."""
+
+    def __init__(self):
+        self.accepted = ()
+        self.observe_lock = threading.Lock()
+        self.commit_lock = threading.Lock()
+
+
+# One installation ledger in production. Keep its witness even across reloads
+# and object replacements; only a process restart loses this volatile state.
+_LINEAGES: dict[Path, _Lineage] = {}
+_LINEAGES_LOCK = threading.Lock()
+
+
 class AttemptBudget:
     """An attempt is reserved before any send. A missing initialized DB fails closed."""
+    _track_integrity=True
+
     def __init__(self,path: str | Path) -> None:
         self.path=Path(path)
         self.marker=self.path.with_name(self.path.name+'.initialized')
+        self.profile="prudente"
+        self._initialized=False
+        self._integrity_lost=False
+        self._highest_version=0
+        self._witness_lock=threading.RLock()
+        self._lineage = None
         self._clock=time.time
         self._monotonic=time.monotonic
         self._boot_id=lambda:Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
 
+    def _bind_lineage(self):
+        # Resolve once on the SQLite worker, never during HA object setup.
+        if self._lineage is None:
+            self.path = self.path.resolve()
+            self.marker = self.path.with_name(self.path.name + '.initialized')
+            with _LINEAGES_LOCK:
+                self._lineage = _LINEAGES.setdefault(self.path, _Lineage())
+
+    def _snapshot(self, conn, version):
+        rows=conn.execute('SELECT id,at,state FROM attempts ORDER BY id').fetchall()
+        guard=self._read_quota_clock(conn) if version==4 else self._read_clock_guard(conn) if version>=2 else None
+        if version==4:
+            guard=(guard,conn.execute('SELECT id,logical FROM quota_time ORDER BY id').fetchall())
+        sequence=conn.execute("SELECT seq FROM sqlite_sequence WHERE name='attempts'").fetchall()
+        return (sequence,hashlib.sha256(repr((version,rows,guard,sequence)).encode()).digest())
+
+    def _observe(self, conn, version):
+        snapshot=self._snapshot(conn,version)
+        lineage = self._lineage
+        with lineage.observe_lock:
+            if lineage.accepted and snapshot not in lineage.accepted:
+                self._integrity_lost=True
+                raise RouterError('Integrità quota SMS compromessa: invio bloccato')
+            if not lineage.accepted:
+                lineage.accepted = (snapshot,)
+
+    def _commit(self, conn):
+        version=conn.execute('PRAGMA user_version').fetchone()[0]
+        snapshot=self._snapshot(conn,version)
+        lineage = self._lineage
+        # SQLite owns transaction ordering. Readers must remain able to observe
+        # the previous snapshot while COMMIT is waiting for their read lock.
+        with lineage.commit_lock:
+            with lineage.observe_lock:
+                previous = lineage.accepted
+                lineage.accepted = (*previous, snapshot)
+            try:
+                conn.commit()
+            except BaseException:
+                with lineage.observe_lock:
+                    lineage.accepted = previous
+                raise
+            with lineage.observe_lock:
+                lineage.accepted = (snapshot,)
+            self._highest_version=max(self._highest_version,version)
+
     def _check_files(self) -> None:
         """Run before SQLite opens: it would discard a journal of a lost or empty DB."""
+        if self._track_integrity and (self._initialized or self._lineage.accepted) and not self.path.exists() and not self.marker.exists():
+            self._integrity_lost=True
+        if self._integrity_lost:
+            raise RouterError('Integrità quota SMS compromessa: invio bloccato')
+        if self.path.exists():
+            self._initialized=True
         journal=self.path.with_name(self.path.name+'-journal').exists()
         if self.path.is_file():
             if self.path.stat().st_size==0:
@@ -75,6 +163,7 @@ class AttemptBudget:
         except FileNotFoundError:return False
         if raw!=_MARKER:
             raise RouterError('Indicatore quota SMS non valido: invio bloccato')
+        self._initialized=True
         return True
 
     def _write_marker(self) -> bool:
@@ -94,7 +183,7 @@ class AttemptBudget:
     def _connect(self,mode: str='rw') -> sqlite3.Connection:
         conn=sqlite3.connect(self.path.resolve().as_uri()+'?mode='+mode,uri=True,timeout=3.0,isolation_level=None)
         try:
-            if mode!='ro':conn.execute('PRAGMA synchronous=FULL')
+            if mode!='ro':conn.execute('PRAGMA synchronous=EXTRA' if self._track_integrity else 'PRAGMA synchronous=FULL')
         except BaseException:
             conn.close()
             raise
@@ -102,7 +191,9 @@ class AttemptBudget:
 
     def _validate(self,conn: sqlite3.Connection,*,legacy: bool=False) -> int:
         version=conn.execute('PRAGMA user_version').fetchone()[0]
-        if version not in ((0,1,2) if legacy else (1,2)):
+        if conn.execute('PRAGMA journal_mode').fetchone()[0]!='delete':
+            raise RouterError('Journal quota SMS non valido')
+        if version not in ((0,1,2,3,4) if legacy else (1,2,3,4)):
             raise RouterError('Versione quota SMS non valida')
         columns=[(r[1],r[2],r[3],r[5]) for r in conn.execute('PRAGMA table_info(attempts)')]
         if columns!=[('id','INTEGER',0,1),('at','REAL',1,0),('state','TEXT',1,0)]:
@@ -116,8 +207,17 @@ class AttemptBudget:
         for ident,at,state in conn.execute('SELECT id,at,state FROM attempts'):
             if type(ident) is not int or ident<=0 or type(at) not in (int,float) or not math.isfinite(at) or at<0 or state not in _STATES:
                 raise RouterError('Dati quota SMS non validi')
-        if version==2:
+        sequence=conn.execute("SELECT seq FROM sqlite_sequence WHERE name='attempts'").fetchall()
+        maximum=conn.execute('SELECT COALESCE(MAX(id),0) FROM attempts').fetchone()[0]
+        if len(sequence)>1 or (not sequence and maximum) or (sequence and (type(sequence[0][0]) is not int or sequence[0][0]<maximum)):
+            raise RouterError('Sequenza quota SMS non valida')
+        if version<self._highest_version:
+            raise RouterError('Versione quota SMS non valida')
+        if version==4:
+            self._read_quota_clock(conn)
+        elif version>=2:
             self._read_clock_guard(conn)
+        self._highest_version=max(self._highest_version,version)
         return version
 
     def _read_clock_guard(self,conn):
@@ -138,38 +238,109 @@ class AttemptBudget:
             raise RouterError('Avvio del sistema non verificabile: invio bloccato')
         return boot
 
-    def _guard_clock(self,conn,version,now,mono):
-        # Clock identity is local metadata, never returned or logged.
+    def _read_quota_clock(self, conn):
+        guard_columns=[(r[1],r[2],r[3],r[5]) for r in conn.execute('PRAGMA table_info(quota_clock)')]
+        time_columns=[(r[1],r[2],r[3],r[5]) for r in conn.execute('PRAGMA table_info(quota_time)')]
+        if guard_columns!=[('id','INTEGER',0,1),('boot','TEXT',1,0),('mono','REAL',1,0),('logical','REAL',1,0),('hold','REAL',1,0),('transition','REAL',1,0),('excluded_through','INTEGER',1,0)] or time_columns!=[('id','INTEGER',0,1),('logical','REAL',0,0)]:
+            raise RouterError('Registro orologio quota SMS non valido')
+        rows=conn.execute('SELECT * FROM quota_clock').fetchall()
+        if len(rows)!=1:
+            raise RouterError('Registro orologio quota SMS non valido')
+        ident,boot,mono,logical,hold,transition,excluded=rows[0]
+        if ident!=1 or not isinstance(boot,str) or not _BOOT_ID.fullmatch(boot) or any(type(v) not in (int,float) or not math.isfinite(v) or v<0 for v in (mono,logical,hold,transition)) or hold>86400 or transition>86400:
+            raise RouterError('Dati orologio quota SMS non validi')
+        sequence=conn.execute("SELECT COALESCE(MAX(seq),0) FROM sqlite_sequence WHERE name='attempts'").fetchone()[0]
+        if type(excluded) is not int or excluded<0 or excluded>sequence:
+            raise RouterError('Dati orologio quota SMS non validi: esclusione incoerente')
+        attempt_ids=conn.execute('SELECT id FROM attempts ORDER BY id').fetchall()
+        times=conn.execute('SELECT id,logical FROM quota_time ORDER BY id').fetchall()
+        if attempt_ids!=[(i,) for i,_ in times] or any((t is None)!=(i<=excluded) or (t is not None and (type(t) not in (int,float) or not math.isfinite(t) or t>logical)) for i,t in times):
+            raise RouterError('Dati orologio quota SMS non validi: prenotazioni incoerenti')
+        stamps=[t for _,t in times if t is not None]
+        if stamps!=sorted(stamps):
+            raise RouterError('Dati orologio quota SMS non validi: sequenza incoerente')
+        return boot,mono,logical,hold,transition,excluded
+
+    def _clock_sample(self):
         boot=self._trusted_boot()
-        if version<2:
-            # Historical v1 records have no trustworthy monotonic origin. A
-            # conservative hold guarantees a complete elapsed hour before
-            # permitting new writes; old records are never reset by migration.
-            cutoff=conn.execute('SELECT COALESCE(MAX(id),0) FROM attempts').fetchone()[0]
-            hold=mono+_CLOCK_HOLD if cutoff else 0
-            conn.execute(_CLOCK_CREATE)
-            conn.execute('INSERT INTO clock_guard VALUES(1,?,?,?,?,?)',(boot,now,mono,hold,cutoff))
-            conn.execute('PRAGMA user_version=2')
-            if hold:
-                conn.commit()
-                raise SendPreflightError('Orologio quota SMS: attendere un’ora prudenziale dopo la migrazione (60 min)', 'clock_hold')
-            return now,cutoff
-        previous_boot,wall0,mono0,hold,cutoff=self._read_clock_guard(conn)
-        if previous_boot!=boot or mono<mono0 or abs((now-wall0)-(mono-mono0))>10:
-            # Record the new reference and a durable hold before denying the
-            # attempt. Further discontinuities restart the hold. Restarting HA
-            # (or the host) cannot clear it.
-            cutoff=conn.execute('SELECT COALESCE(MAX(id),0) FROM attempts').fetchone()[0]
-            conn.execute('UPDATE clock_guard SET boot=?,wall=?,mono=?,not_before=?,cutoff=? WHERE id=1',(boot,now,mono,mono+_CLOCK_HOLD,cutoff))
-            conn.commit()
-            raise SendPreflightError('Variazione orologio o riavvio rilevato: invio bloccato per un’ora prudenziale (60 min)', 'clock_hold')
-        if hold and mono<hold:
-            raise SendPreflightError(f'Orologio quota SMS: attesa prudenziale ancora in corso ({math.ceil((hold-mono)/60)} min)', 'clock_hold')
-        if hold:
-            conn.execute('UPDATE clock_guard SET not_before=0 WHERE id=1')
-        # Use the same monotonic reference throughout the boot. Small allowed
-        # wall-clock corrections cannot artificially shorten the quota window.
-        return wall0+(mono-mono0),cutoff
+        now=self._clock();mono=self._monotonic()
+        if not math.isfinite(now) or not math.isfinite(mono) or now<0 or mono<0:
+            raise RouterError('Orologio quota SMS non valido')
+        if self._trusted_boot()!=boot:
+            raise RouterError('Avvio del sistema non verificabile: invio bloccato')
+        return boot,now,mono
+
+    def _migrate_clock(self,conn,version,boot,mono,fresh):
+        rows=conn.execute('SELECT id,at FROM attempts ORDER BY id').fetchall()
+        hold=0;transition=0 if fresh or version==3 else 86400
+        cutoff=0;reference=None;recovered_age=None
+        if version>=2:
+            previous,wall0,mono0,deadline,cutoff=self._read_clock_guard(conn)
+            duration=3600 if version==2 else 86400
+            # Compare the same floating-point addition used by the legacy writer.
+            # Subtraction may exceed the duration by one ULP for a valid deadline.
+            if deadline and deadline>mono0+duration:
+                raise RouterError('Dati orologio quota SMS non validi')
+            if previous==boot:
+                if mono<mono0:
+                    raise RouterError('Regressione orologio monotono quota SMS')
+                reference=wall0+(mono-mono0)
+            hold=min(duration,max(0,deadline-(mono if previous==boot else mono0))) if deadline else 0
+        elif not fresh:
+            # A gap in AUTOINCREMENT proves historical rows may have been pruned.
+            seq=conn.execute("SELECT seq FROM sqlite_sequence WHERE name='attempts'").fetchone()
+            if seq and seq[0]!=len(rows):
+                hold=3600
+        eligible=[at for i,at in rows if i>cutoff]
+        if version>=2:
+            if deadline and eligible:
+                raise RouterError('Dati orologio quota SMS non validi: tentativi durante attesa')
+            if version==3 and hold:
+                # A continuous AUTOINCREMENT sequence proves every attempt is
+                # represented. Count all of them instead of inheriting a blanket
+                # pause. The prior hold anchor proves only a minimum age.
+                seq=conn.execute("SELECT COALESCE(MAX(seq),0) FROM sqlite_sequence WHERE name='attempts'").fetchone()[0]
+                if seq==len(rows) and [i for i,_ in rows]==list(range(1,seq+1)):
+                    recovered_age=duration-hold
+                    hold=0;cutoff=0
+            ordered=eligible==sorted(eligible)
+            if (not ordered and (version==3 or reference is not None)) or (reference is not None and eligible and eligible[-1]>reference):
+                raise RouterError('Dati orologio quota SMS non validi: ordine storico')
+            if reference is None and eligible and ordered:
+                reference=eligible[-1]
+        conn.execute(_QUOTA_CREATE);conn.execute(_TIME_CREATE)
+        for ident,at in rows:
+            if recovered_age is not None:
+                stamp=-recovered_age
+            elif version==3 and ident<=cutoff:
+                stamp=None
+            elif version==2 and ident<=cutoff:
+                # The earlier epoch was excluded by a legacy hourly hold.
+                stamp=-max(3600-hold,reference-eligible[0] if eligible and reference is not None else 0)
+            else:
+                stamp=at-reference if reference is not None else 0
+            conn.execute('INSERT INTO quota_time VALUES(?,?)',(ident,stamp))
+        if version>=2:
+            conn.execute('DROP TABLE clock_guard')
+        conn.execute('INSERT INTO quota_clock VALUES(1,?,?,?,?,?,?)',(boot,mono,0,hold,transition,cutoff if version==3 else 0))
+        conn.execute('PRAGMA user_version=4')
+        return 0,hold,transition
+
+    def _guard_clock(self,conn,version,boot,mono,*,fresh=False,write=True,force=False):
+        if version<4:
+            return self._migrate_clock(conn,version,boot,mono,fresh)
+        previous,mono0,logical,hold,transition,_excluded=self._read_quota_clock(conn)
+        if previous==boot and mono<mono0:
+            raise RouterError('Regressione orologio monotono quota SMS')
+        delta=mono-mono0 if previous==boot else 0
+        active=hold or transition or conn.execute('SELECT 1 FROM quota_time WHERE logical>? LIMIT 1',(logical-86400,)).fetchone()
+        logical+=delta
+        if not math.isfinite(logical):
+            raise RouterError('Orologio quota SMS non valido')
+        hold=max(0,hold-delta);transition=max(0,transition-delta)
+        if write and (force or active or previous!=boot):
+            conn.execute('UPDATE quota_clock SET boot=?,mono=?,logical=?,hold=?,transition=? WHERE id=1',(boot,mono,logical,hold,transition))
+        return logical,hold,transition
 
     def _open_reservation(self) -> tuple[sqlite3.Connection,bool]:
         self._check_files()
@@ -183,22 +354,25 @@ class AttemptBudget:
             conn=self._connect()
             try:
                 conn.execute('BEGIN IMMEDIATE');version=self._validate(conn,legacy=True)
+                self._observe(conn,version)
                 # Commit validated legacy data first. If process dies before
                 # marker publication, reopening the v1 DB is idempotent.
                 if version==0:conn.execute('PRAGMA user_version=1')
-                conn.commit();self._write_marker()
+                self._commit(conn);self._write_marker()
             except BaseException:conn.close();raise
             return conn,False
         if not self._write_marker():
             raise RouterError('Inizializzazione quota SMS in corso, invio bloccato')
+        self._initialized=True
         conn=self._connect('rwc')
         try:
-            conn.execute('BEGIN IMMEDIATE');conn.execute(_CREATE);conn.execute('PRAGMA user_version=1');conn.commit()
+            conn.execute('BEGIN IMMEDIATE');conn.execute(_CREATE);conn.execute('PRAGMA user_version=1')
         except BaseException:conn.close();raise
         return conn,True
 
+    @_serialized
     def _initialize_clock(self) -> None:
-        """Prime the hold at HA startup without reserving or pruning attempts."""
+        """Migrate or checkpoint after acquiring the write lock; no reservation."""
         try:
             self._check_files()
             marker=self._marker_present()
@@ -209,15 +383,15 @@ class AttemptBudget:
             conn=self._connect('rw')
             try:
                 conn.execute('BEGIN IMMEDIATE');version=self._validate(conn,legacy=not marker)
+                self._observe(conn,version)
                 if not marker:
                     if version==0:conn.execute('PRAGMA user_version=1')
-                    conn.commit();self._write_marker()
+                    self._commit(conn);self._write_marker()
                     conn.execute('BEGIN IMMEDIATE');version=self._validate(conn)
-                now=self._clock();mono=self._monotonic()
-                if not math.isfinite(now) or not math.isfinite(mono) or now<0 or mono<0:
-                    raise RouterError('Orologio quota SMS non valido')
-                self._guard_clock(conn,version,now,mono)
-                conn.commit()
+                    self._observe(conn,version)
+                boot,_,mono=self._clock_sample()
+                self._guard_clock(conn,version,boot,mono)
+                self._commit(conn)
             finally:conn.close()
         except (sqlite3.Error,OSError):
             raise RouterError('Registro quota SMS non disponibile: invio bloccato') from None
@@ -225,67 +399,100 @@ class AttemptBudget:
     async def initialize_clock(self) -> None:
         return await asyncio.to_thread(self._initialize_clock)
 
-    def _clock_hold_seconds(self) -> int:
+    @_serialized
+    def _clock_state(self) -> tuple[int,int] | None:
         """Read only the remaining wait, never the boot identifier or payload."""
         try:
             self._check_files();marker=self._marker_present()
             if not self.path.is_file():
                 if marker:
                     raise RouterError('Database quota SMS inizializzato mancante')
-                return 0
+                self._clock_sample()
+                return 0,0
             conn=self._connect('rw')
             try:
                 conn.execute('PRAGMA query_only=ON')
+                conn.execute('BEGIN')
                 version=self._validate(conn,legacy=not marker)
-                if version<2:
-                    return _CLOCK_HOLD if conn.execute('SELECT EXISTS(SELECT 1 FROM attempts)').fetchone()[0] else 0
-                now=self._clock();mono=self._monotonic();boot=self._trusted_boot()
-                if not math.isfinite(now) or not math.isfinite(mono) or now<0 or mono<0:
-                    raise RouterError('Orologio quota SMS non valido')
-                previous_boot,wall0,mono0,hold,_=self._read_clock_guard(conn)
-                if previous_boot!=boot or mono<mono0 or abs((now-wall0)-(mono-mono0))>10:
-                    return _CLOCK_HOLD
-                return max(0,math.ceil(hold-mono))
+                self._observe(conn,version)
+                boot,_,mono=self._clock_sample()
+                if version<4:
+                    # Startup migration publishes the authoritative state.
+                    return None
+                _,hold,transition=self._guard_clock(conn,version,boot,mono,write=False)
+                return math.ceil(hold),math.ceil(transition)
             finally:conn.close()
         except (sqlite3.Error,OSError):
             raise RouterError('Registro quota SMS non disponibile') from None
 
+    def _clock_hold_seconds(self) -> int | None:
+        state=self._clock_state()
+        return state[0] if state is not None else None
+
+    async def quota_clock_state(self) -> tuple[int,int]:
+        self._limits()
+        state=await asyncio.to_thread(self._clock_state)
+        if state is None:
+            await self.initialize_clock()
+            state=await asyncio.to_thread(self._clock_state)
+        if state is None:
+            raise RouterError('Registro quota SMS non disponibile')
+        return state
+
     async def clock_hold_seconds(self) -> int:
-        # A visible full hold can mean a new discontinuity rather than an
-        # existing timer. Latch it durably before telling the UI to wait.
-        hold=await asyncio.to_thread(self._clock_hold_seconds)
-        if hold==_CLOCK_HOLD:
-            try:
-                await self.initialize_clock()
-            except SendPreflightError:
-                pass  # The guard committed the new hold, or it is still active.
-            hold=await asyncio.to_thread(self._clock_hold_seconds)
+        hold,_=await self.quota_clock_state()
         return hold
 
+    def _limits(self):
+        if not isinstance(self.profile,str) or self.profile not in QUOTA_PROFILES:
+            raise RouterError('Profilo quota SMS non valido: invio bloccato')
+        return QUOTA_PROFILES[self.profile]
+
+    @_serialized
     def _reserve(self, expected: tuple[int | None, str] | None = None) -> int:
+        self._limits()
         try:
-            conn,_=self._open_reservation()
+            conn,fresh=self._open_reservation()
             try:
-                conn.execute('BEGIN IMMEDIATE');version=self._validate(conn)
-                now=self._clock();mono=self._monotonic()
-                if not math.isfinite(now) or not math.isfinite(mono) or now<0 or mono<0:
-                    raise RouterError('Orologio quota SMS non valido')
-                cutoff=0
-                if version==2:now,cutoff=self._guard_clock(conn,version,now,mono)
-                if expected is not None:
-                    row=conn.execute(_LATEST).fetchone()
-                    previous=(row[0] if row else None, _outcomes(row)[1])
-                    if previous != expected:
-                        raise SendPreflightError('Ultimo esito SMS cambiato: riaprire la verifica e controllare il registro', 'previous_changed')
-                latest=conn.execute('SELECT MAX(at) FROM attempts WHERE id>?',(cutoff,)).fetchone()[0]
-                if latest is not None and (now<latest or now-latest<60):
-                    raise SendPreflightError('Quota SMS: attendere almeno un minuto; verificare l’orologio', 'quota')
-                if conn.execute('SELECT COUNT(*) FROM attempts WHERE id>? AND at > ?', (cutoff,now-3600,)).fetchone()[0]>=5:
-                    raise SendPreflightError('Quota SMS: massimo cinque tentativi ogni ora', 'quota')
-                if version<2:now,cutoff=self._guard_clock(conn,version,now,mono)
-                # Preserve most recent old reservation conservatively during pruning.
-                conn.execute("DELETE FROM attempts WHERE (id <= ? OR at <= ?) AND (state!='reserved' OR id<>(SELECT MAX(id) FROM attempts))",(cutoff,now-3600))
-                cur=conn.execute('INSERT INTO attempts(at,state) VALUES (?,?)',(now,'reserved')); ident=int(cur.lastrowid);conn.commit();return ident
+                if not fresh:conn.execute('BEGIN IMMEDIATE')
+                version=self._validate(conn)
+                if not fresh:
+                    self._observe(conn,version)
+                try:
+                    boot,now,mono=self._clock_sample()
+                except (RouterError,OSError):
+                    if fresh:self._commit(conn)
+                    raise
+                logical,hold,transition=self._guard_clock(conn,version,boot,mono,fresh=fresh,force=True)
+                try:
+                    if hold:
+                        raise SendPreflightError(f'Orologio quota SMS: attesa prudenziale ancora in corso ({math.ceil(hold/60)} min)', 'clock_hold')
+                    if expected is not None:
+                        row=conn.execute(_LATEST).fetchone()
+                        previous=(row[0] if row else None, _outcomes(row)[1])
+                        if previous != expected:
+                            raise SendPreflightError('Ultimo esito SMS cambiato: riaprire la verifica e controllare il registro', 'previous_changed')
+                    stamps=[r[0] for r in conn.execute('SELECT logical FROM quota_time WHERE logical>? ORDER BY logical DESC',(logical-86400,))]
+                    hourly,daily=self._limits()
+                    if transition:hourly=min(hourly,5)
+                    for window,limit,message in ((60,1,'attendere almeno un minuto tra tentativi'),(3600,hourly,'limite orario raggiunto'),(86400,daily,'limite giornaliero raggiunto')):
+                        if len(stamps)>=limit and stamps[limit-1]>logical-window:
+                            wait=math.ceil(stamps[limit-1]+window-logical)
+                            raise SendPreflightError(f'Quota SMS: {message}; attendere {wait} s', 'quota', wait_seconds=wait)
+                except SendPreflightError:
+                    self._commit(conn)
+                    raise
+                # Retain unresolved outcomes even after quota expiry, and preserve
+                # the latest outcome until the next successful reservation.
+                conn.execute("DELETE FROM attempts WHERE id IN (SELECT id FROM quota_time WHERE logical IS NULL OR logical<=?) AND state NOT IN ('reserved','uncertain')",(logical-86400,))
+                conn.execute('DELETE FROM quota_time WHERE id NOT IN (SELECT id FROM attempts)')
+                if conn.execute('SELECT COUNT(*) FROM attempts').fetchone()[0]>=1000:
+                    raise RouterError('Registro quota SMS non valido: esiti irrisolti')
+                cur=conn.execute('INSERT INTO attempts(at,state) VALUES (?,?)',(now,'reserved'))
+                ident=int(cur.lastrowid)
+                conn.execute('INSERT INTO quota_time VALUES(?,?)',(ident,logical))
+                self._commit(conn)
+                return ident
             finally:conn.close()
         except (sqlite3.Error,OSError):
             raise RouterError('Registro quota SMS non disponibile: invio bloccato') from None
@@ -293,6 +500,7 @@ class AttemptBudget:
     async def reserve(self, expected: tuple[int | None, str] | None = None) -> int:
         return await asyncio.to_thread(self._reserve, expected)
 
+    @_serialized
     def _settle(self,ident:int,state:str) -> None:
         if state not in _STATES-{'reserved'}:
             raise RouterError('Esito SMS non valido')
@@ -302,12 +510,16 @@ class AttemptBudget:
                 raise RouterError('Registro esito SMS non disponibile')
             conn=self._connect()
             try:
-                conn.execute('BEGIN IMMEDIATE');self._validate(conn)
+                conn.execute('BEGIN IMMEDIATE');version=self._validate(conn)
+                self._observe(conn,version)
+                # Settlement records authoritative evidence of an already
+                # counted attempt. It must not depend on a working clock.
+                # The independent periodic checkpoint ages quota windows.
                 row=conn.execute('SELECT state FROM attempts WHERE id=?',(ident,)).fetchone()
                 if row is None or row[0] not in ('reserved',state):
                     raise RouterError('Registro esito SMS incoerente')
                 if row[0]=='reserved':conn.execute('UPDATE attempts SET state=? WHERE id=?',(state,ident))
-                conn.commit()
+                self._commit(conn)
             finally:conn.close()
         except (sqlite3.Error,OSError):
             raise RouterError('Esito SMS non registrabile: controllare il registro router, non reinviare') from None
@@ -315,6 +527,7 @@ class AttemptBudget:
     async def settle(self,ident:int,state:str) -> None:
         await asyncio.to_thread(self._settle,ident,state)
 
+    @_serialized
     def _status(self) -> dict:
         try:
             self._check_files()
@@ -329,7 +542,8 @@ class AttemptBudget:
                 conn=self._connect('rw')
                 try:
                     conn.execute('PRAGMA query_only=ON')
-                    self._validate(conn,legacy=not marker)
+                    conn.execute('BEGIN')
+                    self._observe(conn,self._validate(conn,legacy=not marker))
                     row=conn.execute(_LATEST).fetchone()
                 finally:conn.close()
             last,review=_outcomes(row)
@@ -343,6 +557,7 @@ class AttemptBudget:
 
 class DeletionLedger(AttemptBudget):
     """One durable outcome only: generation and bounded counts, never UID or text."""
+    _track_integrity=False
     _delete_states=frozenset({'none','uncertain','confirmed','partial','changed','unavailable'})
     _empty={'generation':0,'status':'none','confirmed':0,'uncertain':0,'remaining':0}
 

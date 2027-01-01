@@ -5,7 +5,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from .const import CONF_ENABLE_SEND, DOMAIN
 from . import settings
-from .router import RouterError, RouterAuthError, SendUncertainAuth
+from .router import RouterError, RouterAuthError, SendUncertainAuth, SendUncertain, SendPreflightError, PREFLIGHT_REASONS
 
 PARALLEL_UPDATES = 1
 
@@ -29,7 +29,7 @@ class FritzSMSNotify(NotifyEntity):
 
     @property
     def available(self):
-        if self._auth_failed:return False
+        if self._auth_failed or self.runtime.hass.data.get(DOMAIN, {}).get("login_confirmation_required"):return False
         try:self.runtime.guard("send")
         except RouterError:return False
         # Last known local hold/store state, not router reachability or delivery.
@@ -37,7 +37,7 @@ class FritzSMSNotify(NotifyEntity):
 
     async def async_send_message(self,message,title=None):
         if title:
-            raise HomeAssistantError('SMS non supporta il titolo: usare solo messaggio')
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key='notify_title')
         # Entity context may be replaced by another service call during the wait.
         user_id = getattr(self._context, "user_id", None)
         entity_id = self.entity_id
@@ -56,6 +56,11 @@ class FritzSMSNotify(NotifyEntity):
             self._auth_failed=True
             self.async_write_ha_state()
             self.runtime.invalidate_auth(self.hass)
-            raise HomeAssistantError(str(err)) from None
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="notify_uncertain_auth" if isinstance(err, SendUncertainAuth) else "notify_auth") from None
         except RouterError as err:
-            raise HomeAssistantError(str(err)) from None
+            key = "notify_failed"
+            if isinstance(err, SendUncertain):
+                key = "notify_uncertain"
+            elif isinstance(err, SendPreflightError) and isinstance(err.reason, str) and err.reason in PREFLIGHT_REASONS:
+                key = "notify_" + err.reason
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key=key, translation_placeholders={"wait_seconds":str(err.wait_seconds) if err.wait_seconds is not None else "—"} if key == "notify_quota" else None) from None

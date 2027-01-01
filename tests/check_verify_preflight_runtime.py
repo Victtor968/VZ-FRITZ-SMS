@@ -1,5 +1,7 @@
 """LAB only. Real Core options flow, translations, service and WebSocket; synthetic TLS router."""
 import asyncio
+import re
+import json
 from pathlib import Path
 import shutil
 import tempfile
@@ -73,7 +75,6 @@ async def exercise(hass, session, entry, router, state):
     def elapse(seconds=61):
         nonlocal now
         now += seconds
-        entry.runtime_data.client._attempts.clear()
 
     def send_posts():
         return sum(fields.get("page") == "smsSendMsg" for _, fields in router.calls)
@@ -110,9 +111,55 @@ async def exercise(hass, session, entry, router, state):
     # Every new key resolves through Core's own translation loader.
     for language in ("en", "it"):
         loaded = await async_get_translations(hass, language, "options", ["vz_fritz_sms"])
+        assert "⚠" in loaded["component.vz_fritz_sms.options.step.verify.description"]
+        assert ("esito incerto" if language == "it" else "uncertain outcome") in loaded["component.vz_fritz_sms.options.step.verify.description"]
+        assert "✓" in loaded["component.vz_fritz_sms.options.step.manual_confirm.description"]
+        assert "◐" in loaded["component.vz_fritz_sms.options.step.delete_confirm.description"]
         for suffix in ("error.test_not_started_journal_full", "error.test_not_started_clock_hold",
                        "abort.journal_capacity_exceeded", "abort.manual_not_started_quota"):
             assert loaded["component.vz_fritz_sms.options." + suffix], (language, suffix)
+
+    # Exercise every native catalog entry through Core's real loader.
+    from tests.check_native_i18n import flatten
+    catalogs = {language: json.loads(Path(
+        f"custom_components/vz_fritz_sms/translations/{language}.json").read_text())
+        for language in ("en", "it")}
+    for category in catalogs["en"]:
+        for language in ("en", "it", "de"):
+            catalog = catalogs["it" if language == "it" else "en"]
+            expected = flatten(catalog[category])
+            full = flatten(catalog)
+            loaded = await async_get_translations(hass, language, category, ["vz_fritz_sms"])
+            for suffix, value in expected.items():
+                key = f"component.vz_fritz_sms.{category}.{suffix}"
+                assert key in loaded and loaded[key], (language, key)
+                value = re.sub(r"%key:component::vz_fritz_sms::([^%]+)%",
+                               lambda match: full[match[1].replace("::", ".")], value)
+                assert loaded[key] == value, (language, key)
+    for language in ("en", "it"):
+        loaded = await async_get_translations(hass, language, "options", ["vz_fritz_sms"])
+        sentence = "Esito precedente incerto." if language == "it" else "Previous outcome uncertain."
+        for consent_step in ("verify", "manual_confirm", "delete_confirm"):
+            prefix = f"component.vz_fritz_sms.options.step.{consent_step}"
+            assert loaded[prefix + "_uncertain.description"].startswith(sentence)
+            assert not loaded[prefix + ".description"].startswith(sentence)
+
+    # Custom integration native catalogs and unsupported-language English fallback.
+    for category, suffix in (
+        ("services", "delivery_status.name"),
+        ("services", "delivery_status.description"),
+        ("exceptions", "notify_title.message"),
+        ("exceptions", "notify_uncertain_auth.message"),
+        ("config", "abort.reauth_successful"),
+        ("selector", "poll_interval.options.off"),
+    ):
+        key = f"component.vz_fritz_sms.{category}.{suffix}"
+        texts = {}
+        for language in ("en", "it", "de"):
+            loaded = await async_get_translations(hass, language, category, ["vz_fritz_sms"])
+            texts[language] = loaded[key]
+        assert texts["en"] and texts["it"] and texts["it"] != texts["en"], key
+        assert texts["de"] == texts["en"], key
 
     router.rows = [row(i) for i in range(1, 101)]
     await rejected("test_not_started_journal_full")
@@ -137,11 +184,20 @@ async def exercise(hass, session, entry, router, state):
 
     router.rows = [row(1)]
     elapse()
+    # Persist the observed age before simulating a host reboot. The complete
+    # ledger retains capacity and opening consent performs no router call.
+    await budget.initialize_clock()
     old_boot, boot = boot, "11111111-2222-3333-4444-555555555555"
     assert boot != old_boot
-    await rejected("test_not_started_clock_hold")
-    elapse(3600)
-    print("CORE_VERIFY_CLOCK_HOLD_ZERO_SEND PASS")
+    await budget.initialize_clock()
+    calls=len(router.calls)
+    before=await budget.status()
+    available=await step("verify")
+    assert available["type"]=="form" and available["step_id"]=="verify",available
+    assert await budget.clock_hold_seconds()==0
+    assert await budget.status()==before and len(router.calls)==calls and send_posts()==0
+    elapse(86400)
+    print("CORE_VERIFY_REBOOT_CAPACITY_ZERO_SEND PASS")
 
     # Administrator revoked over the real options HTTP endpoint while queued.
     path = "http://127.0.0.1:8123/api/config/config_entries/options/flow"
@@ -213,7 +269,8 @@ async def exercise(hass, session, entry, router, state):
     router.rows = [row(1)]
     elapse()
     form = await step("verify")
-    assert "uncertain outcome" in form["description_placeholders"]["previous"], form
+    assert form["step_id"] == "verify_uncertain", form
+    assert form["description_placeholders"]["previous"] == "⚠", form
     result = await submit(form)
     assert result["type"] == "create_entry", result
     await hass.async_block_till_done()

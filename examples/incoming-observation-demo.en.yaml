@@ -1,0 +1,17 @@
+# Example package: inactive at startup. Install only one language version.
+# This event is an observation, not proof of an unread SMS or a trusted command.
+automation:
+  - id: vz_sms_incoming_observation_demo
+    alias: "VZ SMS · observation notice"
+    description: "Learning example: local notification, no outbound SMS."
+    initial_state: false
+    mode: single
+    triggers:
+      - trigger: event
+        event_type: vz_fritz_sms_incoming_observed
+    actions:
+      - action: persistent_notification.create
+        data:
+          notification_id: vz_sms_incoming_demo
+          title: "VZ FRITZ SMS"
+          message: "The check detected a change in incoming SMS messages. Open the SMS panel to review."

@@ -6,7 +6,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 import pyotp
-from custom_components.vz_fritz_sms.router import RouterClient, RouterError, SendUncertain, validate_host, validate_message, validate_target, challenge_response
+from custom_components.vz_fritz_sms.budget import AttemptBudget
+from custom_components.vz_fritz_sms.router import RouterClient, RouterError, SendPreflightError, SendUncertain, validate_host, validate_message, validate_target, challenge_response
 
 SECRET='JBSWY3DPEHPK3PXP'; PASSWORD='synthetic only'; TARGET='+39000000000'; SID='0123456789abcd00'; CH='2$10000$5A1711$2000$5A1722'
 
@@ -71,23 +72,130 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
         site=web.TCPSite(self.runner,'127.0.0.1',0,ssl_context=ctx); await site.start()
         self.base='https://127.0.0.1:'+str(site._server.sockets[0].getsockname()[1]); self.session=ClientSession()
         self.client=RouterClient(self.base,self.pin,'synthetic',PASSWORD,SECRET,self.session)
+        self.now=6000
+        self.budget=AttemptBudget(Path(self.tmp.name, "attempts.db"))
+        self.budget._clock=self.budget._monotonic=lambda:self.now
+        self.budget._boot_id=lambda:"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    def send(self,target,message):
+        return self.client.send_sms(target,message,reserve=self.budget.reserve,settle=self.budget.settle)
     async def asyncTearDown(self):
         await self.session.close(); await self.runner.cleanup(); self.tmp.cleanup()
+    async def test_reservation_required_no_fallback(self):
+        for kwargs in ({}, {"reserve": self.budget.reserve}, {"settle": self.budget.settle}):
+            with self.assertRaises(TypeError):
+                await self.client.send_sms(TARGET, "LAB", **kwargs)
+        for reserve, settle in ((None, self.budget.settle), (self.budget.reserve, None)):
+            with self.assertRaisesRegex(SendPreflightError, "Registro quota"):
+                await self.client.send_sms(TARGET, "LAB", reserve=reserve, settle=settle)
+        for invalid in (None, False, 0, -1):
+            async def reserve():
+                return invalid
+            with self.assertRaisesRegex(SendPreflightError, "Prenotazione quota"):
+                await self.client.send_sms(TARGET, "LAB", reserve=reserve, settle=self.budget.settle)
+        self.assertEqual(self.mock.calls, [])
+        self.assertFalse(self.budget.path.exists())
+
+    async def test_durable_boundaries_across_clients_and_restart(self):
+        await self.send(TARGET, "LAB")
+        self.now += 59
+        calls = list(self.mock.calls)
+        with self.assertRaisesRegex(SendPreflightError, "almeno un minuto"):
+            await self.send(TARGET, "LAB")
+        self.assertEqual(self.mock.calls, calls)
+        self.now += 1
+        for _ in range(4):
+            await self.send(TARGET, "LAB")
+            self.now += 60
+        self.assertEqual(len(self.mock.sends), 5)
+        # Reconstruct both objects without using any process-local history.
+        self.client = RouterClient(self.base, self.pin, "synthetic", PASSWORD, SECRET, self.session)
+        self.budget = AttemptBudget(self.budget.path)
+        self.budget._clock = self.budget._monotonic = lambda: self.now
+        self.budget._boot_id = lambda: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        calls = list(self.mock.calls)
+        self.now = 9599
+        with self.assertRaisesRegex(SendPreflightError, "limite orario"):
+            await self.send(TARGET, "LAB")
+        self.assertEqual(self.mock.calls, calls)
+        self.now = 9600
+        await self.send(TARGET, "LAB")
+        self.assertEqual(len(self.mock.sends), 6)
+        self.assertEqual((await self.budget.status())["last_outcome"], "router_accepted")
+
+    async def test_independent_clients_cannot_race_sqlite_quota(self):
+        other = RouterClient(self.base, self.pin, "synthetic", PASSWORD, SECRET, self.session)
+        ledger = AttemptBudget(self.budget.path)
+        ledger._clock = ledger._monotonic = lambda: self.now
+        ledger._boot_id = self.budget._boot_id
+        # Initialize before racing to specifically exercise BEGIN IMMEDIATE.
+        await self.budget.reserve()
+        self.now += 60
+        results = await asyncio.gather(
+            self.send(TARGET, "LAB"),
+            other.send_sms(TARGET, "LAB", reserve=ledger.reserve, settle=ledger.settle),
+            return_exceptions=True)
+        self.assertEqual(sum(result is None for result in results), 1)
+        errors = [result for result in results if isinstance(result, SendPreflightError)]
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0].reason, "quota")
+        self.assertEqual(self.mock.sends, ["LAB"])
+        self.assertEqual(sum("apply" in d for _, d in self.mock.calls), 1)
+
+    async def test_independent_clients_forced_winners_and_repeated_race(self):
+        other = RouterClient(self.base, self.pin, "synthetic", PASSWORD, SECRET, self.session)
+        ledger = AttemptBudget(self.budget.path.parent / "." / self.budget.path.name)
+        ledger._clock = ledger._monotonic = lambda: self.now
+        ledger._boot_id = self.budget._boot_id
+        await self.budget.reserve()
+        async def send(client, budget, reserve):
+            return await client.send_sms(TARGET, "LAB", reserve=reserve, settle=budget.settle)
+        for winner in (0, 1, None, None, None, None):
+            self.now += 86400
+            before = len(self.mock.sends)
+            reserved = asyncio.Event()
+            budgets = (self.budget, ledger)
+            clients = (self.client, other)
+            def reserve_for(index):
+                async def reserve(expected=None):
+                    if winner is not None and index != winner:
+                        await reserved.wait()
+                    try:
+                        return await budgets[index].reserve(expected)
+                    finally:
+                        if index == winner:
+                            reserved.set()
+                return reserve
+            results = await asyncio.gather(
+                *(send(client, budget, reserve_for(index))
+                  for index, (client, budget) in enumerate(zip(clients, budgets))),
+                return_exceptions=True)
+            self.assertEqual(sum(result is None for result in results), 1)
+            errors = [result for result in results if isinstance(result, SendPreflightError)]
+            self.assertEqual([err.reason for err in errors], ["quota"])
+            if winner is not None:
+                self.assertIsNone(results[winner])
+            self.assertEqual(len(self.mock.sends), before+1)
+            self.assertFalse(self.mock.auth)
+
     async def test_check_has_no_sms(self):
         await self.client.check(); self.assertEqual(self.mock.sends,[]); self.assertFalse(any(d.get('page') for _,d in self.mock.calls)); self.assertFalse(self.mock.auth)
     async def test_journal_preserves_both_messages_no_delete(self):
         m=await self.client.read_journal(); self.assertEqual([x['direction'] for x in m],['incoming','outgoing']); self.assertEqual(m[0]['text'],'Messaggio sintetico'); self.assertNotIn('internal',m[0]); self.assertFalse(self.mock.auth)
     async def test_send_2fa_exact_one_no_delete(self):
-        await self.client.send_sms(TARGET,'Prova sintetica'); self.assertEqual(self.mock.sends,['Prova sintetica']); self.assertFalse(self.mock.auth); self.assertFalse(any('delete' in d for _,d in self.mock.calls))
+        await self.send(TARGET,'Prova sintetica'); self.assertEqual(self.mock.sends,['Prova sintetica']); self.assertFalse(self.mock.auth); self.assertFalse(any('delete' in d for _,d in self.mock.calls))
     async def test_uncertain_send_no_retry(self):
         self.mock.mode='uncertain_final';
-        with self.assertRaises(SendUncertain): await self.client.send_sms(TARGET,'Prova')
+        with self.assertRaises(SendUncertain): await self.send(TARGET,'Prova')
         self.assertEqual(self.mock.sends,['Prova']); self.assertFalse(self.mock.auth)
-        with self.assertRaises(RouterError): await self.client.send_sms(TARGET,'Prova')
+        calls = list(self.mock.calls)
+        with self.assertRaisesRegex(SendPreflightError, "almeno un minuto"):
+            await self.send(TARGET,'Prova')
+        self.assertEqual(self.mock.calls, calls)
         self.assertEqual(self.mock.sends,['Prova'])
+        self.assertEqual((await self.budget.status())["last_outcome"], "uncertain")
     async def test_uncertain_initial_no_confirmation(self):
         self.mock.mode='uncertain_first'
-        with self.assertRaises(SendUncertain): await self.client.send_sms(TARGET,'Prova')
+        with self.assertRaises(SendUncertain): await self.send(TARGET,'Prova')
         self.assertEqual(self.mock.sends,[]); self.assertFalse(self.mock.auth)
     async def test_wrong_cert_fails_before_login(self):
         c=RouterClient(self.base,b'\0'*32,'synthetic',PASSWORD,SECRET,self.session)
@@ -103,22 +211,22 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.mock.calls),1)
     async def test_missing_totp_no_send(self):
         self.mock.mode='no_otp'
-        with self.assertRaises(RouterError): await self.client.send_sms(TARGET,'Prova')
+        with self.assertRaises(RouterError): await self.send(TARGET,'Prova')
         self.assertFalse(any(d.get('page')=='smsSendMsg' for _,d in self.mock.calls)); self.assertFalse(self.mock.auth)
     async def test_invalid_totp_no_send_and_logout(self):
         self.mock.mode='bad_otp'
-        with self.assertRaises(SendUncertain): await self.client.send_sms(TARGET,'Prova')
+        with self.assertRaises(SendUncertain): await self.send(TARGET,'Prova')
         self.assertEqual(self.mock.sends,[]); self.assertFalse(self.mock.auth)
     async def test_bad_journal(self):
         self.mock.mode='bad_list'
         with self.assertRaises(RouterError): await self.client.read_journal()
         self.assertFalse(self.mock.auth)
     async def test_parallel_read_and_send(self):
-        a,b=await asyncio.gather(self.client.read_journal(),self.client.send_sms(TARGET,'Prova'))
+        a,b=await asyncio.gather(self.client.read_journal(),self.send(TARGET,'Prova'))
         self.assertEqual(len(a),2); self.assertEqual(self.mock.sends,['Prova']); self.assertFalse(self.mock.auth)
     async def test_invalid_input_no_network(self):
         for target,msg in [('1234','Prova'),(TARGET,'x'*71),(TARGET,''),(TARGET,'☀️'),(TARGET,'😀')]:
-            with self.assertRaises(RouterError): await self.client.send_sms(target,msg)
+            with self.assertRaises(RouterError): await self.send(target,msg)
         self.assertEqual(self.mock.calls,[])
     def test_limit_and_host(self):
         validate_message('è'*70); self.assertEqual(validate_host('192.168.178.1'),'192.168.178.1')

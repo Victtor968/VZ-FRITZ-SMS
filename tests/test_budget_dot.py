@@ -25,7 +25,7 @@ class Integrity(unittest.TestCase):
   self.assertEqual(self.files(),before)
  def test_invalid_quota_version_schema_constraint_count_and_rows(self):
   cases=[
-   (SCHEMA,3,[], 'Versione'),
+   (SCHEMA,5,[], 'Versione'),
    ('CREATE TABLE attempts(id INTEGER PRIMARY KEY, at REAL, state TEXT)',1,[],'Schema'),
    ("CREATE TABLE attempts(id INTEGER PRIMARY KEY, at REAL NOT NULL, state TEXT NOT NULL)",1,[],'Vincoli'),
    (SCHEMA,1,[("INSERT INTO attempts(at,state) VALUES (?,?)",(float(i),'router_accepted')) for i in range(1001)],'Registro quota'),

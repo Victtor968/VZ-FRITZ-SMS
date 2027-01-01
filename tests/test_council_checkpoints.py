@@ -177,10 +177,24 @@ class Checkpoints(unittest.IsolatedAsyncioTestCase):
     async def test_ws_t299_no_reservation_or_io(self):
         operation = await self.intent()
         self.now = 299
-        self.assertEqual((await operation)["status"], "not_started")
+        result = await operation
+        self.assertEqual((result["status"], result["reason"]), ("not_started", "session_margin"))
         self.assertEqual(self.mock.calls, [])
         self.assertEqual((await self.b.status())["last_outcome"], "none")
         self.no_mutation()
+
+    async def test_ws_margin_exact_boundary(self):
+        operation = await self.intent()
+        self.now = 200
+        result = await operation
+        self.assertEqual((result["status"], result["reason"]), ("not_started", "session_margin"))
+        self.assertIsNone((await self.b.status())["attempt_id"])
+        self.assertEqual(self.mock.calls, [])
+        operation = await self.intent()
+        self.now = 399
+        self.assertEqual((await operation)["status"], "router_accepted")
+        self.assertEqual(self.mock.sends, ["LAB"])
+        self.assertEqual((await self.b.status())["attempt_id"], 1)
 
     async def test_ws_margin_lost_during_preflight(self):
         operation = await self.intent()
@@ -188,9 +202,11 @@ class Checkpoints(unittest.IsolatedAsyncioTestCase):
             if fields.get("page") == "smsList":
                 self.now = 299
         self.mock.after = advance
-        self.assertEqual((await operation)["status"], "not_started")
+        result = await operation
+        self.assertEqual((result["status"], result["reason"]), ("not_started", "session_margin_reserved"))
         self.assertEqual(self.pages(), ["smsList"])
         self.assertEqual((await self.b.status())["last_outcome"], "not_started")
+        self.assertEqual((await self.b.status())["attempt_id"], 1)
         self.no_mutation()
 
     async def test_ws_expiry_after_apply_is_durable(self):
@@ -220,8 +236,9 @@ class Checkpoints(unittest.IsolatedAsyncioTestCase):
 
     async def test_full_notify_no_apply_or_eviction(self):
         self.mock.rows = [row(i) for i in range(1, 101)]
-        with self.assertRaisesRegex(HomeAssistantError, "pieno"):
+        with self.assertRaises(HomeAssistantError) as translated:
             await self.notify.async_send_message("LAB")
+        self.assertEqual(translated.exception.translation_key, "notify_journal_full")
         self.assertEqual(self.pages(), ["smsList"])
         self.assertEqual(len(self.mock.rows), 100)
         self.no_mutation()

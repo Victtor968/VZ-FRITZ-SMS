@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2 — Candidato di collaudo
+
+- Quota persistente con profili Prudente e Domotica, finestre mobili e disponibilità in base alla quota effettiva; conservazione dell’età dimostrata delle prenotazioni dopo riavvii.
+- Osservazione automatica facoltativa degli SMS in arrivo, evento senza contenuto per automazioni, intervalli 15/30/60 minuti; registro della plancia aggiornato su richiesta.
+- Localizzazione della plancia e delle funzioni native in italiano e inglese, con fallback inglese; manuale bilingue e diagnostica degli esiti.
+- Nessun invio automatico di prova, retry o cancellazione automatica. Consensi e quota restano controllati dal backend; guida al ripristino del ledger inclusa.
+
 ## 0.5.1 — Candidato di collaudo, non release stabile
 
 - Compatibilità responsive della barra di selezione e dei filtri con font di sistema differenti, senza ridurre testo o target.
@@ -11,7 +18,7 @@
 
 - Pannello SMS responsivo, registro e direzioni, ricerca, anteprima, invio manuale e risposta vincolata al mittente verificato; gestione multipla con esito autorevole e invalidazione cache.
 - Consensi indipendenti, recheck di ruolo/configurazione, guardie di sessione e intento, quota SQLite persistente e guardia monotona, gestione dei risultati incerti, controllo capienza; nessun retry/auto-delete.
-- Localizzazione italiano/inglese, icona locale, guida router e demo sirena opzionale a consenso separato.
+- Menu nativi italiano/inglese, plancia in italiano, icona locale, guida router e demo sirena opzionale a consenso separato.
 - 309 test Python + 7 script Core, 98 JS, coperture effettive 100% misurate. Collaudo Raspberry e FRITZ!Box 6850 LTE / FRITZ!OS 8.25, iPhone fisico con ricezione 3/3 e operazioni selettive; audit 85,25/100. Limiti espliciti nel rapporto LAB. Gate di installazione pulita da repository pubblico superato, distinto dalla precedente fase privata: ZIP/clone anonimi, wizard Chrome, mock, riavvio, regressioni complete.
 
 ## Fasi LAB precedenti

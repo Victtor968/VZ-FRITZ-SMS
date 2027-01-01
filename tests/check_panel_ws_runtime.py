@@ -39,7 +39,16 @@ async def main():
           try:
             assert not (await ws(b,'load'))['success'];assert not mock.deletes and not mock.sends
             state=ok(await ws(a,'load'));assert state['readEnabled'] and not state['deleteEnabled'] and not state['manualEnabled'] and len(state['messages'])==3
-            assert all(set(m)=={'key','direction','sender','recipient','date','text'} for m in state['messages'])
+            # The translated sanitization flag is the only new permitted public field.
+            assert all(set(m)=={'key','direction','sender','recipient','date','text','controlsReplaced'} and m['controlsReplaced'] is False for m in state['messages'])
+            original = mock.records[2]['text'];mock.records[2]['text']='Synthetic\u202e control'
+            flagged=ok(await ws(a,'load'))['messages']
+            assert len(flagged)==3 and sum(m['controlsReplaced'] is True for m in flagged)==1
+            assert any(m['controlsReplaced'] is True and m['text']=='Synthetic� control' for m in flagged)
+            assert mock.records[2]['text']=='Synthetic\u202e control' and not mock.deletes and not mock.sends
+            mock.records[2]['text']=original;state=ok(await ws(a,'load'))
+            assert all(m['controlsReplaced'] is False for m in state['messages'])
+            print('WS_SANITIZATION_METADATA_STRICT_AND_READ_ONLY_PASS',flush=True)
             k=state['messages'][0]['key'];assert not (await ws(a,'prepare_delete',keys=[k]))['success'];assert not (await ws(a,'prepare_send',recipient=TARGET,text='test',replyKey=None))['success'];assert not mock.deletes and not mock.sends
             print('WS_ADMIN_ONLY_READONLY_DEFAULT_PASS',flush=True)
             # Enable capabilities through the existing native option flow on the mock.

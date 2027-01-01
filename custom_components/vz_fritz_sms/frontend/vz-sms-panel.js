@@ -1,3 +1,4 @@
+import {resolveLocale,translate,formatNumber,pluralKey} from './vz-sms-i18n.js';
 /**
  * VZ FRITZ SMS — frontend for HA panel_custom (LAB).
  * No HA services, network, persistence or implicit loads. Inject an adapter
@@ -19,26 +20,27 @@ const hasToken = value => value !== null && value !== undefined && value !== '';
 const numberOK = value => typeof value === 'string' && E164.test(value);
 const messageValid = value => Boolean(value && typeof value.key === 'string' &&
   value.key.length && directions.has(value.direction) &&
+  (value.controlsReplaced === undefined || typeof value.controlsReplaced === 'boolean') &&
   ['sender', 'recipient', 'date', 'text'].every(k => typeof value[k] === 'string'));
 const snapshot = value => Object.freeze({
   key: value.key, direction: value.direction, sender: value.sender,
-  recipient: value.recipient, date: value.date, text: value.text
+  recipient: value.recipient, date: value.date, text: value.text,
+  controlsReplaced: value.controlsReplaced === true
 });
 const sameMessage = (a, b) => !!a && !!b &&
-  ['key', 'direction', 'sender', 'recipient', 'date', 'text'].every(k => a[k] === b[k]);
-const peer = m => m.direction === 'incoming' ? (m.sender || 'Mittente sconosciuto') :
-  m.direction === 'outgoing' ? (m.recipient || 'Destinatario sconosciuto') :
-  (m.sender || m.recipient || 'Contatto sconosciuto');
-const directionLabel = m => ({incoming:'Ricevuto', outgoing:'Inviato', unknown:'Direzione sconosciuta'})[m.direction];
-const dateLabel = value => {
-  // Only interpret timezone-qualified ISO dates; leave other server dates intact.
-  if (/^\d{4}-\d\d-\d\dT\d\d:\d\d.*(?:Z|[+-]\d\d:\d\d)$/.test(value)) {
-    const d = new Date(value);
-    if (!Number.isNaN(d.getTime())) return new Intl.DateTimeFormat('it-IT', {
-      dateStyle: 'medium', timeStyle: 'short'
-    }).format(d);
+  ['key', 'direction', 'sender', 'recipient', 'date', 'text', 'controlsReplaced'].every(k => a[k] === b[k]);
+const peer = (m,t) => m.direction === 'incoming' ? (m.sender || t('unknown_sender')) :
+  m.direction === 'outgoing' ? (m.recipient || t('unknown_recipient')) :
+  (m.sender || m.recipient || t('unknown_contact'));
+const directionLabel = (m,t) => ({incoming:t('incoming'), outgoing:t('outgoing'), unknown:t('unknown')})[m.direction];
+const dateLabel = (value,t,locale) => {
+  const instant = dateOrder(value);
+  if (instant !== -Infinity) {
+    const options = {dateStyle:'medium'};
+    if (value.includes(':')) options.timeStyle = 'short';
+    return new Intl.DateTimeFormat(locale,options).format(new Date(Number(instant / 1000000n)));
   }
-  return value || 'Data non disponibile';
+  return value || t('date_missing');
 };
 // Sort presentation only: never change the adapter's keys, snapshots or preview order.
 // ISO offsets denote instants; recognized unqualified dates denote local civil time.
@@ -74,12 +76,11 @@ function dateOrder(value) {
       civil.getHours() !== h || civil.getMinutes() !== min) return -Infinity;
   return precise(civil.getTime());
 }
-const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
-const matchesText = n => plural(n,'messaggio trovato','messaggi trovati') + '.';
-function selectionLabel(m,index) {
+const matchesText = (n,t,locale) => t(pluralKey(locale,n,'matches'),{n:formatNumber(locale,n)});
+function selectionLabel(m,index,t,locale) {
   const body = Array.from(m.text.replace(/\s+/gu,' ').trim());
-  const snippet = body.length ? body.slice(0,60).join('') + (body.length > 60 ? '…' : '') : 'Messaggio vuoto';
-  return 'Seleziona SMS ' + (index + 1) + ': ' + directionLabel(m) + ', ' + peer(m) + ', ' + dateLabel(m.date) + ', ' + snippet;
+  const snippet = body.length ? body.slice(0,60).join('') + (body.length > 60 ? '…' : '') : t('empty_body');
+  return t('selection_label',{index:formatNumber(locale,index+1),direction:directionLabel(m,t),peer:peer(m,t),date:dateLabel(m.date,t,locale),snippet});
 }
 function el(tag, cls, value) {
   const node = document.createElement(tag);
@@ -126,15 +127,19 @@ function registerSummary(value) {
   return summary.status || [summary.confirmed,summary.uncertain,summary.remaining].some(v => v !== null)
     ? Object.freeze(summary) : null;
 }
-function registerText(value) {
-  // Callers pass only a non-null registerSummary, which contains a status or count.
+function registerText(value,t,locale) {
   const parts = [];
-  if (value.status) parts.push('Stato: ' + ({none:'nessuna operazione precedente',router_accepted:'accettato dal router (consegna non verificata)',confirmed:'confermato',uncertain:'incerto',partial:'parziale',not_started:'non iniziato',unavailable:'registro non disponibile'}[value.status] || 'da verificare'));
-  if (value.confirmed !== null) parts.push('Confermati: ' + value.confirmed);
-  if (value.uncertain !== null) parts.push('Incerti: ' + value.uncertain);
-  if (value.remaining !== null) parts.push('Rimanenti: ' + value.remaining);
+  if (value.status) parts.push(t('register_status',{status:t(registerStates[value.status] || 'status_unknown')}));
+  if (value.confirmed !== null) parts.push(t('register_confirmed',{n:formatNumber(locale,value.confirmed)}));
+  if (value.uncertain !== null) parts.push(t('register_uncertain',{n:formatNumber(locale,value.uncertain)}));
+  if (value.remaining !== null) parts.push(t('register_remaining',{n:formatNumber(locale,value.remaining)}));
   return parts.join(' · ');
 }
+const registerStates = Object.freeze(Object.assign(Object.create(null),{
+  none:'status_none',router_accepted:'status_accepted',confirmed:'status_confirmed',
+  uncertain:'status_uncertain',partial:'status_partial',not_started:'status_not_started',
+  unavailable:'status_unavailable',store_unavailable:'status_store_unavailable',changed:'status_changed'
+}));
 function uncertainRegister(value) {
   if (!value) return false;
   const s = statusOf(value.status);
@@ -237,7 +242,7 @@ slot[name=demo]::slotted(button:focus-visible),slot[name=demo]::slotted([role=bu
 .notice.cancel-feedback {display:flex;align-items:center;justify-content:space-between;gap:6px;padding:2px 6px 2px 10px;margin-bottom:6px}
 .cancel-feedback .cancel-copy {min-width:0;flex:1;font-size:13px;line-height:1.35}
 .cancel-feedback .cancel-copy .small {margin:0}
-.cancel-feedback button {padding:5px 8px;font-size:13px;flex-shrink:0}
+.cancel-feedback button {padding:5px 8px;font-size:13px;flex-shrink:0;max-width:45%}
 .layout {display:grid; grid-template-columns:minmax(0, .85fr) minmax(0, 1.15fr);
   gap:14px; align-items:start; min-width:0}
 .pane {background:var(--vz-surface); border:1px solid var(--vz-border); border-radius:12px;
@@ -268,7 +273,7 @@ slot[name=demo]::slotted(button:focus-visible),slot[name=demo]::slotted([role=bu
 .detail {padding:20px; min-height:350px; display:grid; gap:16px; align-content:start; min-width:0}
 .detail .empty {min-height:280px; padding:0}
 .detail-head {display:grid; gap:8px}
-.metadata {display:grid; grid-template-columns:max-content minmax(0,1fr); gap:5px 12px;
+.metadata {display:grid; grid-template-columns:minmax(0,max-content) minmax(0,1fr); gap:5px 12px;
   margin:0; font-size:14px; overflow-wrap:anywhere}
 .metadata dt {color:var(--vz-muted)}
 .metadata dd {margin:0; min-width:0; white-space:pre-wrap; unicode-bidi:plaintext}
@@ -369,6 +374,8 @@ export class VzSmsPanel extends HTMLElement {
     this.attachShadow({mode:'open'});
     this._adapter = null;
     this._hass = null;
+    this._locale = 'en';
+    this._t = (key,params) => translate(this._locale,key,params);
     this._panel = null;
     this._principal = null;
     this._epoch = 0; // asynchronous request/intent generation, NOT the TTL generation
@@ -432,6 +439,7 @@ export class VzSmsPanel extends HTMLElement {
   }
   connectedCallback() {
     this._connected = true;
+    this.lang = this._locale;
     this.append(this._demoStyle);
     document.addEventListener('visibilitychange',this._checkLeaseOnResume);
     window.addEventListener('pageshow',this._checkLeaseOnResume);
@@ -468,11 +476,35 @@ export class VzSmsPanel extends HTMLElement {
       this._invalidateContext();
       this._principal = principal;
     }
+    const locale = resolveLocale(value);
+    const changed = locale !== this._locale;
+    this._locale = locale;
+    this.lang = locale;
     this._hass = value;
     const dark = value?.themes?.darkMode;
     if (typeof dark === 'boolean') this._shell.dataset.theme = dark ? 'dark' : 'light';
     else delete this._shell.dataset.theme;
-    if (!this._expireIfDue()) this._renderIfNeededPrincipal(principal);
+    if (this._expireIfDue()) return;
+    if (changed) {
+      if (this._pending && this._phase !== 'confirm') this._cancelDialog();
+      else if (this._phase === 'prepare') this._cancelPreparation();
+      else {
+        const active = this.shadowRoot.activeElement;
+        const focus = active?.dataset.focus;
+        if (this._phase === 'confirm') {
+          const status = el('p','muted confirm-status',this._t('confirming'));
+          status.id = 'confirm-heading'; status.setAttribute('role','status'); status.tabIndex = -1;
+          const description = el('p','muted',this._t('confirming_announce')); description.id = 'confirm-description';
+          this._dialog.replaceChildren(status,description);
+          status.focus();
+        }
+        this._live.textContent = this._phase === 'confirm' ? this._t('confirming_announce') :
+          this._notice ? this._noticeText(this._notice.code,this._notice.detail) :
+          this._flags.warning ? this._t('warning_title') + '. ' + this._warningText() : '';
+        this._render();
+        if (focus) this._focus(focus);
+      }
+    } else this._renderIfNeededPrincipal(principal);
   }
   get hass() {return this._hass;}
   _renderIfNeededPrincipal(principal) {
@@ -539,9 +571,9 @@ export class VzSmsPanel extends HTMLElement {
     if (!this._deadline || this._remaining() > 0) return false;
     const inFlight = this._phase === 'confirm';
     this._invalidateContext();
-    this._tell(inFlight ? 'Sessione scaduta · esito incerto' : 'Sessione scaduta',
-      inFlight ? 'La conferma potrebbe essere stata eseguita. Non ripeterla: ricarica e verifica il registro autorevole.' :
-        'Dati e bozze rimossi. Ricarica il registro per proseguire.','warning');
+    this._tell(inFlight ? 'session_uncertain' : 'session_expired',
+      () => inFlight ? this._t('session_uncertain_detail') :
+        this._t('session_expired_detail'),'warning');
     this._render();
     this._focus('load');
     return true;
@@ -606,9 +638,22 @@ export class VzSmsPanel extends HTMLElement {
     return !this._expireIfDue() && this._connected && this._allowed() && ctx.epoch === this._epoch &&
       ctx.adapter === this._adapter;
   }
-  _tell(title, detail = '', tone = '') {
-    this._notice = {title, detail, tone};
-    this._live.textContent = title + (detail ? '. ' + detail : '');
+  _tell(code, detail = '', tone = '') {
+    this._notice = {code, detail, tone};
+    this._live.textContent = this._noticeText(code,detail);
+  }
+  _resultDetail(report,uncertain=false) {
+    return () => [uncertain ? this._t('no_repeat') : '',report ? registerText(report,this._t,this._locale) : ''].filter(Boolean).join(' ');
+  }
+  _loadNoticeDetail(read,n) {return () => read ? this._plural('available',n) : this._t('read_denied_detail');}
+  _warningText() {
+    return this._flags.warning.map(([key,params]) => this._t(key,params && {n:this._number(params.n)})).join(' ');
+  }
+  _number(n) {return formatNumber(this._locale,n);}
+  _plural(key,n,params={}) {return this._t(pluralKey(this._locale,n,key),{n:this._number(n),...params});}
+  _noticeDetail(detail) {return typeof detail === 'function' ? detail() : this._t(detail);}
+  _noticeText(title,detail) {
+    return this._t(title) + (detail ? '. ' + this._noticeDetail(detail) : '');
   }
   _announce(value) {this._live.textContent = value;}
   _startReview() {this._review = {refreshed:false};}
@@ -639,7 +684,7 @@ export class VzSmsPanel extends HTMLElement {
     this._direction = 'all'; this._query = ''; this._queryDraft = ''; this._draft = null; this._view = 'list';
     this._previousDelete = null;
     if (this._review) this._review.refreshed = false;
-    this._tell('Caricamento in corso');
+    this._tell('loading_notice');
     this._render();
     try {
       if (!this._current(ctx)) return;
@@ -657,28 +702,27 @@ export class VzSmsPanel extends HTMLElement {
       if (result.previousDelete !== null && (!this._previousDelete ||
           this._previousDelete.uncertain === null || uncertainRegister(this._previousDelete))) this._startReview();
       if (this._review) this._review.refreshed = true;
-      const count = result.readEnabled ? plural(items.size,'messaggio disponibile','messaggi disponibili') + '.' : 'La lettura non è consentita dall’adapter.';
-      const wait = Number.isSafeInteger(result.clockHoldSeconds) && result.clockHoldSeconds>0
-        ? ' Invio sospeso: attesa prudenziale ' + Math.ceil(result.clockHoldSeconds/60) + ' min. Ricarica dopo l’attesa.' : '';
-      const quota = result.quotaUnavailable === true ? ' Quota invio non verificabile: invio bloccato.' : '';
-      const capacity = result.journalWarning === 'full'
-        ? ' Registro pieno (100 SMS). Invio bloccato. Verifica quali SMS puoi eliminare.'
-        : result.journalWarning === 'near' ? ' Registro vicino alla soglia di 100 SMS (almeno 90). Valuta di liberare spazio.' : '';
-      // Keep advisory text with the snapshot. Only the adapter grants send access.
-      this._flags.warning = (capacity + wait + quota).trim();
+      const count = result.readEnabled ? this._plural('available',items.size) : this._t('read_denied_detail');
+      const warnings = [];
+      if (result.journalWarning === 'full') warnings.push(['journal_full']);
+      else if (result.journalWarning === 'near') warnings.push(['journal_near']);
+      if (Number.isSafeInteger(result.clockHoldSeconds) && result.clockHoldSeconds>0)
+        warnings.push(['hold',{n:Math.ceil(result.clockHoldSeconds/60)}]);
+      else if (Number.isSafeInteger(result.quotaTransitionSeconds) && result.quotaTransitionSeconds>0)
+        warnings.push(['quota_transition',{n:Math.ceil(result.quotaTransitionSeconds/60)}]);
+      if (result.quotaUnavailable === true) warnings.push(['quota_unavailable']);
+      this._flags.warning = warnings.length ? warnings : null;
       if (this._flags.warning) {
         this._notice = null;
-        this._announce('Attenzione · registro SMS. ' + count + ' ' + this._flags.warning);
+        this._announce(this._t('warning_title') + '. ' + count + ' ' + this._warningText());
       } else {
-        this._tell(result.readEnabled ? 'Registro caricato' : 'Lettura non abilitata',count);
+        this._tell(result.readEnabled ? 'loaded' : 'read_disabled',this._loadNoticeDetail(result.readEnabled,items.size));
       }
     } catch (error) {
       if (!this._current(ctx)) return;
       this._invalidateContext();
-      const detail = error?.code === 'sms_capacity_exceeded'
-        ? 'Il registro supera i 100 SMS. Libera spazio nell’interfaccia nativa del FRITZ!Box, poi ricarica il registro.'
-        : 'Nessun dato aggiornato. Puoi richiedere un nuovo caricamento.';
-      this._tell('Caricamento non riuscito',detail,'warning');
+      const detail = error?.code === 'sms_capacity_exceeded' ? 'capacity_exceeded' : 'load_failed_detail';
+      this._tell('load_failed',detail,'warning');
       this._render(); this._focus('load');
     } finally {
       if (this._current(ctx)) {
@@ -690,16 +734,16 @@ export class VzSmsPanel extends HTMLElement {
   }
   _applySearch() {
     if (!this._requireSession() || this._busy() || this._stale || this._draft || !this._flags.readEnabled) return;
-    this._query = this._queryDraft.trim().toLocaleLowerCase('it-IT');
+    this._query = this._queryDraft.trim().toLocaleLowerCase(this._locale);
     this._render();
     if (!this._requireSession()) return;
-    this._announce(matchesText(this._filtered().length));
+    this._announce(matchesText(this._filtered().length,this._t,this._locale));
     this._focus('search');
   }
   _filtered() {
     const q = this._query;
     return [...this._messages.values()].filter(m => (this._direction === 'all' || m.direction === this._direction) && (!q ||
-      [m.sender,m.recipient,m.date,m.text,directionLabel(m)].some(v => v.toLocaleLowerCase('it-IT').includes(q))))
+      [m.sender,m.recipient,m.date,m.text,directionLabel(m,this._t)].some(v => v.toLocaleLowerCase(this._locale).includes(q))))
       .map(m => ({m,time:dateOrder(m.date)}))
       .sort((a,b) => a.time === b.time ? 0 : a.time > b.time ? -1 : 1)
       .map(entry => entry.m);
@@ -736,19 +780,19 @@ export class VzSmsPanel extends HTMLElement {
   }
   _draftErrors() {
     const d = this._draft;
-    if (!d) return {recipient:'Destinatario mancante.',body:'Messaggio mancante.'};
+    if (!d) return {recipient:'recipient_missing',body:'body_missing'};
     let recipient = '', body = '';
-    if (!d.recipient) recipient = 'Inserisci il numero del destinatario.';
-    else if (!numberOK(d.recipient)) recipient = 'Usa + seguito da 8–15 cifre, senza spazi; la prima cifra non può essere zero.';
+    if (!d.recipient) recipient = 'recipient_required';
+    else if (!numberOK(d.recipient)) recipient = 'recipient_invalid';
     else if (d.replyKey !== null) {
       const m = this._messages.get(d.replyKey);
       if (!m || m.direction !== 'incoming' || !numberOK(m.sender) || m.sender !== d.recipient)
-        recipient = 'Il mittente non corrisponde più al messaggio ricevuto.';
+        recipient = 'reply_changed';
     }
-    if (!d.text.trim()) body = 'Inserisci un messaggio non vuoto.';
-    else if (d.text.length > MAX_TEXT) body = 'Superi il limite di '+ MAX_TEXT + ' caratteri di ' + (d.text.length - MAX_TEXT) + '.';
+    if (!d.text.trim()) body = 'body_required';
+    else if (d.text.length > MAX_TEXT) body = 'body_too_long';
     else if (Array.from(d.text).some(c => c.codePointAt(0)>0xffff || /[\p{Cs}\p{So}\p{Cf}\uFE0E\uFE0F]/u.test(c) || (/\p{Cc}/u.test(c) && c !== '\n' && c !== '\r')))
-      body = 'Rimuovi emoji, simboli o caratteri di controllo non supportati.';
+      body = 'body_invalid';
     return {recipient,body};
   }
   _draftOK() {
@@ -761,7 +805,7 @@ export class VzSmsPanel extends HTMLElement {
     this._selected.clear();
     this._render(); this._focus('select');
     if (!this._requireSession()) return;
-    this._announce(this._selecting ? 'Modalità selezione attiva. Nessun messaggio selezionato.' : matchesText(this._filtered().length));
+    this._announce(this._selecting ? this._t('selection_active') : matchesText(this._filtered().length,this._t,this._locale));
   }
   _setSelected(key, checked) {
     if (!this._requireSession() || !this._canDelete() || !this._selecting || this._messages.get(key)?.direction === 'unknown' || !this._messages.has(key)) return;
@@ -771,7 +815,7 @@ export class VzSmsPanel extends HTMLElement {
     if (!this._requireSession()) return;
     const target = this._selectionInputs.get(key);
     if (target && !target.disabled) target.focus();
-    this._announce(plural(this._selected.size,'messaggio selezionato','messaggi selezionati') + ' su un massimo di ' + MAX_DELETE + '.');
+    this._announce(this._plural('selected_announce',this._selected.size,{max:this._number(MAX_DELETE)}));
   }
   async _prepareSend() {
     if (!this._requireSession() || !this._canSend() || !this._draftOK()) return;
@@ -791,7 +835,7 @@ export class VzSmsPanel extends HTMLElement {
     const ctx = this._context();
     const returnFocus = kind === 'send' ? 'prepare-send' : origin;
     this._phase = 'prepare';
-    this._tell('Preparazione della conferma','Nessuna operazione è stata ancora eseguita.');
+    this._tell('preparing',() => this._t('preparing_detail'));
     this._render();
     let result, handedOff = false;
     try {
@@ -834,7 +878,7 @@ export class VzSmsPanel extends HTMLElement {
       if (!handedOff || pending) this._safeCancel(ctx.adapter,result?.token);
       this._clearPending(pending);
       this._phase = '';
-      this._tell('Conferma non disponibile','Anteprima mancante, incoerente o non valida. Nessuna conferma inviata. Ricarica se necessario.','warning');
+      this._tell('confirmation_unavailable',() => this._t('preview_invalid'),'warning');
       this._render(); this._focus(returnFocus,'load');
     }
   }
@@ -843,45 +887,46 @@ export class VzSmsPanel extends HTMLElement {
     if (!p || !this._current(p) || p.consumed || !this._requireSession()) return;
     try {
       this._dialog.replaceChildren();
-      const title = el('h2','',p.kind === 'send' ? 'Conferma invio' : 'Conferma eliminazione');
+      const title = el('h2','',p.kind === 'send' ? this._t('confirm_send') : this._t('confirm_delete'));
       title.id = 'confirm-heading';
       const desc = el('p','muted',p.kind === 'send'
-        ? 'Controlla destinatario e testo restituiti dal server prima di inviare.'
-        : 'Scorri l’anteprima e verifica ogni SMS prima di confermare. L’eliminazione è irreversibile.');
+        ? this._t('confirm_send_detail')
+        : this._t('confirm_delete_detail'));
       desc.id = 'confirm-description';
       const content = el('div','dialog-content');
       content.tabIndex = 0;
       content.setAttribute('role','region');
-      content.setAttribute('aria-label','Anteprima e informazioni da verificare');
+      content.setAttribute('aria-label',this._t('preview_label'));
       append(this._dialog,title,desc,content);
       if (p.kind === 'send') {
-        append(content, this._meta([['Destinatario',p.preview.recipient],['Lunghezza',p.preview.text.length + ' / ' + MAX_TEXT]]),
+        append(content, this._meta([[this._t('recipient'),p.preview.recipient],[this._t('length'),this._t('length_count',{n:this._number(p.preview.text.length),max:this._number(MAX_TEXT)})]]),
           el('div','message-body',p.preview.text));
       } else {
         const list = el('div','preview-list');
-        list.setAttribute('aria-label','Messaggi da eliminare');
+        list.setAttribute('aria-label',this._t('delete_messages'));
         for (const m of p.preview) {
           const item = el('article','preview-item');
-          append(item, el('h3','',directionLabel(m)),
-            this._meta([['Da',m.sender || '—'],['A',m.recipient || '—'],['Data',dateLabel(m.date)]]),
-            el('div','message-body',m.text || '(Messaggio vuoto)'));
+          append(item, el('h3','',directionLabel(m,this._t)),
+            this._meta([[this._t('from'),m.sender || '—'],[this._t('to'),m.recipient || '—'],[this._t('date'),m.date || this._t('date_missing')]]),
+            el('div','message-body',m.text || this._t('empty_body_display')));
+          if (m.controlsReplaced) item.append(el('p','muted small',this._t('controls_replaced')));
           list.append(item);
         }
-        append(content,el('h3','',p.preview.length === 1 ? '1 messaggio da eliminare' : p.preview.length + ' messaggi da eliminare'),list);
+        append(content,el('h3','',this._plural('delete_count',p.preview.length)),list);
       }
-      if (p.previous) append(content,el('p','muted small',(p.kind === 'send' ? 'Registro tentativi · ' : 'Registro precedente · ') + registerText(p.previous)));
+      if (p.previous) append(content,el('p','muted small',this._t(p.kind === 'send' ? 'previous_send' : 'previous_delete',{summary:registerText(p.previous,this._t,this._locale)})));
       let consent = null;
       let priorCheck = null;
       const priorUncertain = uncertainRegister(p.previous);
       if (priorUncertain) {
         priorCheck = el('input'); priorCheck.type = 'checkbox'; priorCheck.checked = false;
-        const prior = append(el('div','notice warning'),el('p','notice-title',p.kind === 'send' ? 'Almeno un tentativo conservato ha esito incerto' : 'Esito precedente incerto'),
-          el('p','small','Controlla il registro autorevole. Non ripetere una precedente operazione di cui non conosci l’esito.'),
-          append(el('label','consent'),priorCheck,el('span','','Ho verificato il registro autorevole prima di questa nuova operazione.')));
+        const prior = append(el('div','notice warning'),el('p','notice-title',p.kind === 'send' ? this._t('send_prior_uncertain') : this._t('delete_prior_uncertain')),
+          el('p','small',this._t('prior_check_detail')),
+          append(el('label','consent'),priorCheck,el('span','',this._t('prior_consent'))));
         content.append(prior);
       }
-      const cancel = button('Annulla',() => this._cancelDialog(),{focus:'dialog-cancel'});
-      const confirm = button(p.kind === 'send' ? 'Invia SMS' : 'Elimina definitivamente',
+      const cancel = button(this._t('cancel'),() => this._cancelDialog(),{focus:'dialog-cancel'});
+      const confirm = button(p.kind === 'send' ? this._t('send') : this._t('delete'),
         () => this._confirm(p, consent, priorCheck),{kind:p.kind === 'send' ? 'primary' : 'danger',disabled:true});
       const updateConfirm = () => {
         if (!this._requireSession() || this._pending !== p || p.consumed) {confirm.disabled = true; return;}
@@ -891,7 +936,7 @@ export class VzSmsPanel extends HTMLElement {
       {
         consent = el('input'); consent.type = 'checkbox'; consent.checked = false;
         const label = el('label','consent');
-        append(label,consent,el('span','',p.kind === "send" ? "Ho verificato destinatario e testo e autorizzo l’invio di un solo SMS." : "Confermo l’eliminazione definitiva dei soli messaggi mostrati."));
+        append(label,consent,el('span','',p.kind === "send" ? this._t('send_consent') : this._t('delete_consent')));
         consent.addEventListener('change',updateConfirm);
         this._dialog.append(label);
       }
@@ -899,17 +944,17 @@ export class VzSmsPanel extends HTMLElement {
       this._dialog.showModal();
       cancel.focus();
     } catch (_) {
-      this._cancelDialog('Conferma non disponibile','Impossibile aprire la finestra di conferma.');
+      this._cancelDialog('confirmation_unavailable',() => this._t('modal_failed'));
     }
   }
   _cancelPreparation() {
     if (!this._requireSession() || this._phase !== 'prepare') return;
     ++this._epoch;
     this._phase = '';
-    this._tell('Preparazione annullata','Nessuna conferma inviata.');
+    this._tell('preparation_cancelled',() => this._t('no_confirmation'));
     this._render(); this._focus(this._draft ? 'prepare-send' : this._selecting ? 'delete-selected' : 'delete-one','load');
   }
-  _cancelDialog(title = 'Operazione annullata', detail = 'Nessuna conferma inviata.') {
+  _cancelDialog(title = 'operation_cancelled', detail = () => this._t('no_confirmation')) {
     if (this._expireIfDue() || this._phase === 'confirm') return;
     const p = this._pending;
     if (!p) return;
@@ -934,17 +979,17 @@ export class VzSmsPanel extends HTMLElement {
           this._draft.recipient !== p.intent.recipient || this._draft.text !== p.intent.text ||
           this._draft.replyKey !== p.intent.replyKey))) return;
     if (p.kind === 'delete' && !p.preview.every(m => sameMessage(this._messages.get(m.key),m))) {
-      this._cancelDialog('Conferma scaduta','I messaggi sono cambiati.'); return;
+      this._cancelDialog('confirmation_expired',() => this._t('messages_changed')); return;
     }
     // Consume synchronously before any await. The exact server token is used once.
     p.consumed = true;
     this._phase = 'confirm';
     for (const control of this._dialog.querySelectorAll('button,input')) control.disabled = true;
-    const pendingLabel = el('p','muted confirm-status','Conferma in corso…');
+    const pendingLabel = el('p','muted confirm-status',this._t('confirming'));
     pendingLabel.setAttribute('role','status');
     pendingLabel.tabIndex = -1;
     this._dialog.append(pendingLabel); pendingLabel.focus();
-    this._announce('Conferma in corso. Non chiudere la plancia.');
+    this._announce(this._t('confirming_announce'));
     try {
       if (!this._current(p)) return;
       const result = p.kind === 'send'
@@ -954,7 +999,7 @@ export class VzSmsPanel extends HTMLElement {
       const status = statusOf(result?.status);
       const report = p.kind === 'delete' ? registerSummary(result) : null;
       if (report) this._previousDelete = report;
-      const details = report ? registerText(report) : '';
+      const details = report ? this._resultDetail(report) : '';
       const confirmedStatus = confirmedFor(p.kind,status);
       const uncertain = !result || (!confirmedStatus && !failedStatuses.has(status)) ||
         (p.kind === 'delete' && (report?.uncertain !== 0 ||
@@ -962,16 +1007,31 @@ export class VzSmsPanel extends HTMLElement {
           (confirmedStatus && report?.confirmed !== p.preview.length)));
       if (uncertain) {
         this._startReview();
-        this._tell('Esito incerto — controlla il registro','Non ripetere l’operazione.' + (details ? ' ' + details : ''),'warning');
+        this._tell('uncertain',this._resultDetail(report,true),'warning');
       } else if (confirmedStatus) {
-        this._tell(p.kind === 'send' ? 'Accettato dal router · consegna non verificata' : 'Eliminazione confermata dal server',details,'success');
+        this._tell(p.kind === 'send' ? 'send_accepted' : 'delete_confirmed',details,'success');
       } else {
-        this._tell('Operazione non riuscita',details || textOf(result?.message).slice(0,300) || 'Il server ha restituito un esito negativo.','warning');
+        const reasons = new Map([
+          ['auth','preflight_auth'], ['journal_full','preflight_journal_full'], ['journal_unavailable','preflight_journal_unavailable'],
+          ['journal_unreadable','preflight_journal_unreadable'], ['connection','preflight_connection'],
+          ['quota','preflight_quota'], ['quota_store','preflight_quota_store'],
+          ['clock_hold','preflight_clock_hold'], ['previous_changed','preflight_previous_changed'],
+          ['session_margin','preflight_session_margin'], ['session_margin_reserved','preflight_session_margin_reserved'],
+          ['reply_changed','preflight_reply_changed'], ['block_time','preflight_block_time'], ['login_confirmation_required','preflight_login_confirmation_required']
+        ]);
+        const failureKey = status === 'not_started'
+          ? (reasons.get(result.reason) ?? 'not_started')
+          : 'negative_result';
+        const waitSeconds = Number.isSafeInteger(result?.waitSeconds) && result.waitSeconds > 0 && result.waitSeconds <= 86400 ? result.waitSeconds : null;
+        const failureDetail = failureKey === 'preflight_quota'
+          ? () => this._t('preflight_quota',{wait_seconds:waitSeconds !== null ? this._number(waitSeconds) : '—'})
+          : failureKey;
+        this._tell('operation_failed',report ? details : failureDetail,'warning');
       }
     } catch (_) {
       if (!this._current(p)) return;
       this._startReview();
-      this._tell('Esito incerto — controlla il registro','La conferma non ha restituito un esito verificabile. Non ripetere l’operazione.','warning');
+      this._tell('uncertain',() => this._t('confirm_transport'),'warning');
     } finally {
       if (this._current(p)) {
         // Keep the original lease running: even results/summary must expire.
@@ -1007,60 +1067,60 @@ export class VzSmsPanel extends HTMLElement {
     w.replaceChildren();
     this._selectionInputs.clear(); this._messageButtons.clear();
     const header = el('header');
-    const heading = el('h1','','Messaggi SMS');
+    const heading = el('h1','',this._t('heading'));
     const available = this._allowed() && this._adapterReady();
-    const load = button(this._phase === 'load' ? 'Caricamento…' : this._loaded ? 'Ricarica' : 'Carica messaggi',
+    const load = button(this._phase === 'load' ? this._t('loading') : this._loaded ? this._t('reload') : this._t('load'),
       () => this._load(),{disabled:!available || this._busy() || !!this._draft,focus:'load'});
-    const compose = button('Nuovo SMS',() => this._compose(),{kind:'primary',disabled:!this._canSend() || !!this._draft,focus:'new'});
+    const compose = button(this._t('compose'),() => this._compose(),{kind:'primary',disabled:!this._canSend() || !!this._draft,focus:'new'});
     const menu=el('slot');menu.name='menu';append(header,append(el('div','title-group'),menu,heading),append(el('div','actions'),load,compose)); w.append(header);
     if (!this._allowed()) {
-      w.append(append(el('div','notice warning'),el('p','notice-title','Accesso non disponibile'),
-        el('p','small','Questa plancia è riservata agli amministratori.')));
+      w.append(append(el('div','notice warning'),el('p','notice-title',this._t('access_denied')),
+        el('p','small',this._t('admin_only'))));
       return;
     }
     if (!this._adapterReady()) {
-      w.append(append(el('div','notice'),el('p','notice-title','Adapter non collegato'),
-        el('p','muted small','Il coordinatore deve fornire l’adapter. Nessuna richiesta è stata inviata.')));
+      w.append(append(el('div','notice'),el('p','notice-title',this._t('adapter_missing')),
+        el('p','muted small',this._t('adapter_missing_detail'))));
       return;
     }
     if (this._flags.warning) {
-      const warning = append(el('div','notice warning'),el('p','notice-title','Attenzione · registro SMS'),
-        el('p','small',this._flags.warning));
+      const warning = append(el('div','notice warning'),el('p','notice-title',this._t('warning_title')),
+        el('p','small',this._warningText()));
       warning.id = 'register-warning';
       compose.setAttribute('aria-describedby',warning.id);
       w.append(warning);
     }
-    if (this._notice && this._notice.title !== 'Registro caricato') {
+    if (this._notice && this._notice.code !== 'loaded') {
       const n = this._notice;
       const notice = el('div','notice ' + n.tone);
-      if (['Operazione annullata','Preparazione annullata'].includes(n.title)) {
+      if (['operation_cancelled','preparation_cancelled'].includes(n.code)) {
         notice.classList.add('cancel-feedback');
-        const dismiss = button('Chiudi',() => {
+        const dismiss = button(this._t('dismiss'),() => {
           if (!notice.isConnected || this._notice !== n || !this._requireSession()) return;
           this._notice = null;
           this._render(); this._focus('back','select');
         },{kind:'ghost'});
-        dismiss.setAttribute('aria-label','Chiudi notifica di annullamento');
-        append(notice,append(el('div','cancel-copy'),el('p','notice-title',n.title),el('p','small',n.detail)),dismiss);
+        dismiss.setAttribute('aria-label',this._t('dismiss_cancel'));
+        append(notice,append(el('div','cancel-copy'),el('p','notice-title',this._t(n.code)),el('p','small',this._noticeDetail(n.detail))),dismiss);
       } else {
-        notice.append(el('p','notice-title',n.title));
-        if (n.detail) notice.append(el('p','small',n.detail));
+        notice.append(el('p','notice-title',this._t(n.code)));
+        if (n.detail) notice.append(el('p','small',this._noticeDetail(n.detail)));
       }
-      if (this._phase === 'prepare') notice.append(append(el('div','actions'),button('Annulla preparazione',() => this._cancelPreparation())));
+      if (this._phase === 'prepare') notice.append(append(el('div','actions'),button(this._t('cancel_preparation'),() => this._cancelPreparation())));
       w.append(notice);
     }
     if (this._review) {
-      const note = append(el('section','notice warning'),el('p','notice-title','Controllo del registro necessario'),
-        el('p','small','Invio ed eliminazione sospesi. Non ripetere l’operazione incerta. Ricarica i dati, poi verifica manualmente il registro autorevole prima di riabilitare le azioni. La plancia non può certificare questo controllo.'));
+      const note = append(el('section','notice warning'),el('p','notice-title',this._t('review_required')),
+        el('p','small',this._t('review_detail')));
       const check = el('input'); check.type = 'checkbox';
       check.disabled = !this._review.refreshed || !this._loaded || this._busy();
-      const ack = button('Riabilita dopo verifica',() => {
+      const ack = button(this._t('review_ack'),() => {
         if (!this._requireSession() || !check.isConnected || !check.checked || !this._review?.refreshed || this._busy()) return;
-        this._review = null; this._tell('Controllo dichiarato dall’utente','La verifica esterna non è certificata dalla plancia.');
+        this._review = null; this._tell('review_declared',() => this._t('review_declared_detail'));
         this._render(); this._focus('load');
       },{disabled:true});
       check.addEventListener('change',() => {ack.disabled = !this._requireSession() || !check.checked || !this._review?.refreshed || this._busy();});
-      append(note,append(el('label','consent'),check,el('span','','Ho verificato il registro autorevole e compreso l’esito.')),ack);
+      append(note,append(el('label','consent'),check,el('span','',this._t('review_consent'))),ack);
       w.append(note);
     }
     const aux = el('details','aux');
@@ -1069,17 +1129,17 @@ export class VzSmsPanel extends HTMLElement {
       if (aux.isConnected) this._auxOpen = aux.open;
     });
     const extra = el('div','aux-content');
-    append(aux,el('summary','',this._view === 'list' ? 'Info e demo' : 'Informazioni'),extra);
+    append(aux,el('summary','',this._view === 'list' ? this._t('info_demo') : this._t('info')),extra);
     if (this._previousDelete && this._previousDelete.status !== 'none') {
-      extra.append(append(el('div','notice'),el('p','notice-title','Ultima eliminazione registrata'),
-        el('p','small muted',registerText(this._previousDelete))));
+      extra.append(append(el('div','notice'),el('p','notice-title',this._t('last_delete')),
+        el('p','small muted',registerText(this._previousDelete,this._t,this._locale))));
     }
     if (this._loaded && !this._stale && (!this._flags.manualEnabled || !this._flags.deleteEnabled || !this._flags.readEnabled)) {
       const disabled = [];
-      if (!this._flags.readEnabled) disabled.push('Lettura');
-      if (!this._flags.manualEnabled) disabled.push('Invio');
-      if (!this._flags.deleteEnabled) disabled.push('Eliminazione');
-      extra.append(append(el('div','notice'),el('p','small muted','Funzioni non abilitate: ' + disabled.join(', ') + '.')));
+      if (!this._flags.readEnabled) disabled.push(this._t('read_feature'));
+      if (!this._flags.manualEnabled) disabled.push(this._t('send_feature'));
+      if (!this._flags.deleteEnabled) disabled.push(this._t('delete_feature'));
+      extra.append(append(el('div','notice'),el('p','small muted',this._t('disabled_features',{features:new Intl.ListFormat(this._locale).format(disabled)}))));
     }
     if (this._view === 'list') {
       const demo = el('slot'); demo.name = 'demo'; extra.append(demo);
@@ -1087,25 +1147,25 @@ export class VzSmsPanel extends HTMLElement {
     // The summary shares the header when space permits; expanded content
     // uses its own row. Notices and review gates remain fully visible.
     if (extra.childElementCount) header.insertBefore(aux,header.lastElementChild);
-    if (this._stale) w.append(append(el('div','notice'),el('p','small','I dati precedenti sono stati invalidati. Ricarica il registro per proseguire.')));
+    if (this._stale) w.append(append(el('div','notice'),el('p','small',this._t('stale'))));
     const layout = el('div','layout'); layout.dataset.view = this._view;
     layout.setAttribute('aria-busy',this._phase ? 'true' : 'false');
     append(layout,this._renderList(),this._renderDetail());
     w.append(layout);
   }
   _renderList() {
-    const pane = el('section','pane list-pane'); pane.setAttribute('aria-label','Elenco SMS, più recenti prima');
+    const pane = el('section','pane list-pane'); pane.setAttribute('aria-label',this._t('list_label'));
     const head = el('div','pane-head');
-    const title = el('h2','','Registro');
-    const select = button(this._selecting ? 'Fine selezione' : 'Seleziona',
+    const title = el('h2','',this._t('register'));
+    const select = button(this._selecting ? this._t('end_selection') : this._t('select'),
       () => this._toggleSelection(),{kind:'ghost',disabled:!this._canDelete(),focus:'select'});
     select.setAttribute('aria-pressed',String(this._selecting));
     append(head,append(el('div','pane-top'),title,select));
-    const search = el('input'); search.type = 'search'; search.placeholder = 'Cerca SMS';
+    const search = el('input'); search.type = 'search'; search.placeholder = this._t('search_placeholder');
     search.value = this._queryDraft; search.dataset.focus = 'search';
-    search.setAttribute('aria-label','Cerca nei messaggi caricati');
+    search.setAttribute('aria-label',this._t('search_label'));
     search.disabled = !this._loaded || this._stale || !this._flags.readEnabled || this._busy() || !!this._draft;
-    const clear = button('Azzera',() => {
+    const clear = button(this._t('clear'),() => {
       if (!this._requireSession() || !search.isConnected || search.disabled) return;
       this._queryDraft = ''; this._applySearch();
     },{disabled:search.disabled || (!this._query && !this._queryDraft)});
@@ -1116,15 +1176,15 @@ export class VzSmsPanel extends HTMLElement {
     });
     const form = el('form','search'); form.setAttribute('role','search');
     form.addEventListener('submit',e => {e.preventDefault(); if (form.isConnected) this._applySearch();});
-    append(form,search,button('Cerca',null,{type:'submit',disabled:search.disabled}),
+    append(form,search,button(this._t('search'),null,{type:'submit',disabled:search.disabled}),
       clear);
     head.append(form);
     const filters = el('div','filters');
     filters.setAttribute('role','group');
-    filters.setAttribute('aria-label','Direzione messaggi');
-    const directions = [['all','Tutti'],['incoming','Ricevuti'],['outgoing','Inviati']];
+    filters.setAttribute('aria-label',this._t('direction_filter'));
+    const directions = [['all',this._t('all')],['incoming',this._t('incoming_filter')],['outgoing',this._t('outgoing_filter')]];
     if ([...this._messages.values()].some(m => m.direction === 'unknown')) {
-      directions.push(['unknown','Ignote']); filters.classList.add('four');
+      directions.push(['unknown',this._t('unknown_filter')]); filters.classList.add('four');
     }
     for (const [key,label] of directions) {
       const b = button(label,() => {
@@ -1132,36 +1192,36 @@ export class VzSmsPanel extends HTMLElement {
         this._direction = key;
         this._render();
         if (!this._requireSession()) return;
-        this._announce(matchesText(this._filtered().length));
+        this._announce(matchesText(this._filtered().length,this._t,this._locale));
         this._focus('filter-'+key);
       },{focus:'filter-'+key,disabled:search.disabled});
       b.setAttribute('aria-pressed',String(this._direction===key));
-      if (key === 'unknown') b.setAttribute('aria-label','Ignote · direzione sconosciuta');
+      if (key === 'unknown') b.setAttribute('aria-label',this._t('unknown_filter_label'));
       filters.append(b);
     }
     head.append(filters);
     const messages = this._filtered();
     if (this._loaded && !this._stale && this._flags.readEnabled) {
-      head.append(el('p','muted small',(this._query || this._direction!=='all') ? plural(messages.length,'risultato','risultati') + ' su ' + this._messages.size :
-        plural(this._messages.size,'messaggio','messaggi')));
+      head.append(el('p','muted small',(this._query || this._direction!=='all') ? this._plural('results',messages.length,{total:this._number(this._messages.size)}) :
+        this._plural('messages',this._messages.size)));
     }
     pane.append(head);
     this._selectionInputs = new Map();
     if (this._selecting) {
       const hidden = [...this._selected].filter(k => !messages.some(m => m.key === k)).length;
-      const controls = append(el('div','selection'),el('p','small',plural(this._selected.size,'SMS selezionato','SMS selezionati') + ' / ' + MAX_DELETE +
-        (hidden ? ' · ' + hidden + ' fuori dai risultati' : '')));
-      controls.append(button('Rivedi eliminazione',() => this._prepareDelete([...this._selected]),
+      const controls = append(el('div','selection'),el('p','small',this._plural('selected',this._selected.size,{max:this._number(MAX_DELETE)}) +
+        (hidden ? ' · ' + this._t('hidden_selection',{n:this._number(hidden)}) : '')));
+      controls.append(button(this._t('prepare_delete'),() => this._prepareDelete([...this._selected]),
         {disabled:!this._canDelete() || !this._selected.size,focus:'delete-selected'}));
       pane.append(controls);
     }
     const list = el('div','list');
     if (!messages.length) {
-      let empty = 'Carica i messaggi per consultare il registro.';
-      if (this._phase === 'load') empty = 'Caricamento dei messaggi…';
-      else if (this._stale) empty = 'Registro da ricaricare.';
-      else if (this._loaded && !this._flags.readEnabled) empty = 'Lettura non abilitata.';
-      else if (this._loaded) empty = (this._query || this._direction!=='all') ? 'Nessun messaggio corrispondente.' : 'Nessun messaggio nel registro.';
+      let empty = this._t('empty_initial');
+      if (this._phase === 'load') empty = this._t('empty_loading');
+      else if (this._stale) empty = this._t('empty_stale');
+      else if (this._loaded && !this._flags.readEnabled) empty = this._t('empty_disabled');
+      else if (this._loaded) empty = (this._query || this._direction!=='all') ? this._t('empty_match') : this._t('empty_register');
       list.append(el('p','empty',empty));
     }
     for (const [index,m] of messages.entries()) {
@@ -1169,7 +1229,7 @@ export class VzSmsPanel extends HTMLElement {
       if (this._selecting) {
         const checkbox = el('input'); checkbox.type = 'checkbox'; checkbox.checked = this._selected.has(m.key);
         checkbox.disabled = m.direction === 'unknown' || !this._canDelete() || (!checkbox.checked && this._selected.size >= MAX_DELETE);
-        checkbox.setAttribute('aria-label',selectionLabel(m,index));
+        checkbox.setAttribute('aria-label',selectionLabel(m,index,this._t,this._locale));
         checkbox.addEventListener('change',() => this._setSelected(m.key,checkbox.checked));
         this._selectionInputs.set(m.key,checkbox);
         row.append(append(el('label','check-target'),checkbox));
@@ -1177,21 +1237,22 @@ export class VzSmsPanel extends HTMLElement {
       const open = button('',() => this._open(m.key),{kind:'open-message',disabled:this._busy() || !!this._draft});
       this._messageButtons.set(m.key,open);
       if (this._activeKey === m.key) open.setAttribute('aria-current','true');
-      append(open,append(el('div','message-line'),el('span','peer',peer(m)),el('span','date',dateLabel(m.date))),
-        el('span','direction',directionLabel(m)),el('span','snippet',m.text || '(Messaggio vuoto)'));
+      append(open,append(el('div','message-line'),el('span','peer',peer(m,this._t)),el('span','date',dateLabel(m.date,this._t,this._locale))),
+        el('span','direction',directionLabel(m,this._t)),el('span','snippet',m.text || this._t('empty_body_display')));
+      if (m.controlsReplaced) open.append(el('span','small',this._t('controls_replaced')));
       row.append(open); list.append(row);
     }
     pane.append(list);
     return pane;
   }
   _renderDetail() {
-    const section = el('section','pane detail-pane'); section.setAttribute('aria-label','Dettaglio SMS');
+    const section = el('section','pane detail-pane'); section.setAttribute('aria-label',this._t('detail_label'));
     const detail = el('div','detail');
-    if (this._view !== 'list') detail.append(button('‹ Indietro',() => this._back(),
+    if (this._view !== 'list') detail.append(button(this._t('back'),() => this._back(),
       {kind:'ghost back',disabled:this._busy(),focus:'back'}));
     if (this._view === 'compose' && this._draft) {
       const d = this._draft;
-      const title = el('h2','',d.replyKey === null ? 'Nuovo SMS' : 'Rispondi');
+      const title = el('h2','',d.replyKey === null ? this._t('compose') : this._t('reply'));
       detail.append(title);
       const form = el('form','form');
       form.addEventListener('submit',e => {e.preventDefault(); if (form.isConnected && this._draft === d) this._prepareSend();});
@@ -1199,25 +1260,28 @@ export class VzSmsPanel extends HTMLElement {
       recipient.inputMode = 'tel'; recipient.autocomplete = 'off'; recipient.spellcheck = false;
       recipient.value = d.recipient; recipient.required = true;
       recipient.readOnly = d.replyKey !== null; recipient.disabled = this._busy(); recipient.dataset.focus = 'recipient';
-      recipient.placeholder = '+39…'; recipient.pattern = '\\+[1-9][0-9]{7,14}';
+      recipient.placeholder = this._t('recipient_placeholder'); recipient.pattern = '\\+[1-9][0-9]{7,14}';
       const body = el('textarea'); body.id = 'vz-body'; body.value = d.text;
       body.required = true; body.disabled = this._busy(); body.dataset.focus = 'body'; body.rows = 5;
-      const count = el('p','count',d.text.length + ' / ' + MAX_TEXT + ' caratteri');
+      const count = el('p','count',this._t('character_count',{n:this._number(d.text.length),max:this._number(MAX_TEXT)}));
       count.id = 'vz-count';
-      const send = button('Rivedi SMS',null,{kind:'primary',type:'submit',
+      const send = button(this._t('prepare_send'),null,{kind:'primary',type:'submit',
         disabled:!this._canSend() || !this._draftOK(),focus:'prepare-send'});
       const recipientError = el('p','field-error'); recipientError.id = 'vz-recipient-error';
       const bodyError = el('p','field-error'); bodyError.id = 'vz-body-error';
       for (const error of [recipientError,bodyError]) error.setAttribute('aria-live','polite');
       const showError = (control,node,error) => {
         control.setAttribute('aria-invalid',String(Boolean(error)));
-        if (node.textContent !== error) node.textContent = error;
+        const message = error === 'body_too_long'
+          ? this._t(error,{max:this._number(MAX_TEXT),n:this._number(d.text.length-MAX_TEXT)})
+          : error ? this._t(error) : '';
+        if (node.textContent !== message) node.textContent = message;
       };
       const validate = () => {
         const errors = this._draftErrors();
         showError(recipient,recipientError,errors.recipient);
         showError(body,bodyError,errors.body);
-        count.textContent = d.text.length + ' / ' + MAX_TEXT + ' caratteri';
+        count.textContent = this._t('character_count',{n:this._number(d.text.length),max:this._number(MAX_TEXT)});
         send.disabled = !this._canSend() || !!errors.recipient || !!errors.body;
       };
       const update = () => {
@@ -1226,31 +1290,32 @@ export class VzSmsPanel extends HTMLElement {
         validate();
       };
       recipient.addEventListener('input',update); body.addEventListener('input',update);
-      const recipientField = field('Destinatario',recipient,d.replyKey !== null ?
-        'Numero del mittente verificato nel messaggio ricevuto.' : 'Numero completo con prefisso internazionale, ad esempio +39.');
-      const bodyField = field('Messaggio',body,'Massimo 70 caratteri. Emoji e simboli non supportati dal router non sono ammessi.');
+      const recipientField = field(this._t('recipient'),recipient,d.replyKey !== null ?
+        this._t('reply_hint') : this._t('recipient_hint'));
+      const bodyField = field(this._t('body'),body,this._t('body_hint'));
       recipient.setAttribute('aria-describedby','vz-recipient-hint vz-recipient-error');
       body.setAttribute('aria-describedby','vz-body-hint vz-count vz-body-error');
       append(form,append(recipientField,recipientError),append(bodyField,count,bodyError),append(el('div','actions'),
-          button('Annulla',() => this._back(),{disabled:this._busy()}),send));
+          button(this._t('cancel'),() => this._back(),{disabled:this._busy()}),send));
       validate();
       detail.append(form);
     } else {
       const m = this._view === 'detail' ? this._messages.get(this._activeKey) : null;
       if (!m) {
-        append(detail,append(el('div','empty'),el('h2','','Dettaglio messaggio'),
-          el('p','small',this._loaded && !this._stale ? 'Seleziona un messaggio dal registro.' : 'Carica il registro per iniziare.')));
+        append(detail,append(el('div','empty'),el('h2','',this._t('detail_heading')),
+          el('p','small',this._loaded && !this._stale ? this._t('detail_empty_loaded') : this._t('detail_empty_initial'))));
       } else {
-        const title = el('h2','',peer(m)); title.tabIndex = -1; title.dataset.focus = 'detail-title';
-        append(detail,append(el('div','detail-head'),title,el('p','muted small',directionLabel(m) + ' · ' + dateLabel(m.date))),
-          this._meta([['Da',m.sender || '—'],['A',m.recipient || '—']]),el('div','message-body',m.text || '(Messaggio vuoto)'));
+        const title = el('h2','',peer(m,this._t)); title.tabIndex = -1; title.dataset.focus = 'detail-title';
+        append(detail,append(el('div','detail-head'),title,el('p','muted small',directionLabel(m,this._t) + ' · ' + dateLabel(m.date,this._t,this._locale))),
+          this._meta([[this._t('from'),m.sender || '—'],[this._t('to'),m.recipient || '—']]),el('div','message-body',m.text || this._t('empty_body_display')));
+        if (m.controlsReplaced) detail.append(el('p','muted small',this._t('controls_replaced')));
         const actions = el('div','actions');
         const replyOK = m.direction === 'incoming' && numberOK(m.sender);
-        append(actions,button('Rispondi',() => this._compose(m.key),{kind:'primary',disabled:!this._canSend() || !replyOK}),
-          button('Rivedi eliminazione',() => this._prepareDelete([m.key],'delete-one'),{disabled:m.direction === 'unknown' || !this._canDelete(),focus:'delete-one'}));
+        append(actions,button(this._t('reply'),() => this._compose(m.key),{kind:'primary',disabled:!this._canSend() || !replyOK}),
+          button(this._t('prepare_delete'),() => this._prepareDelete([m.key],'delete-one'),{disabled:m.direction === 'unknown' || !this._canDelete(),focus:'delete-one'}));
         detail.append(actions);
-        if (!replyOK) detail.append(el('p','muted small','Risposta disponibile solo per SMS ricevuti da un numero internazionale (es. +39…).'));
-        if (m.direction === 'unknown') detail.append(el('p','muted small','Eliminazione non disponibile: la direzione del messaggio è sconosciuta.'));
+        if (!replyOK) detail.append(el('p','muted small',this._t('reply_unavailable')));
+        if (m.direction === 'unknown') detail.append(el('p','muted small',this._t('delete_unavailable')));
       }
     }
     section.append(detail); return section;

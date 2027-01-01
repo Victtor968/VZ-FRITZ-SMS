@@ -10,10 +10,9 @@ import ipaddress
 import json
 import logging
 import re
-import time
 import unicodedata
 from xml.etree import ElementTree as ET
-from collections import deque
+from typing import Literal
 import aiohttp
 import pyotp
 
@@ -23,8 +22,39 @@ _LOGGER = logging.getLogger(__name__)
 class RouterError(RuntimeError):
     """Safe user-facing error; no remote response or secrets."""
 
+class RouterBlockTimeError(RouterError):
+    """The router requested an authentication pause."""
+
+    def __init__(self, message, block_time):
+        super().__init__(message)
+        # The deadline permits only a fresh unauthenticated challenge check,
+        # never credentials until the router explicitly reports BlockTime 0.
+        self.seconds = min(int(block_time), 3600) if re.fullmatch(r"[1-9][0-9]{0,9}", block_time) else 900
+
+
+class RouterLoginBlockedError(RouterBlockTimeError):
+    """A credential POST returned zero SID and an explicit positive BlockTime."""
+
+
+class RouterLoginConfirmationRequired(RouterError):
+    """Automatic login suspended after an explicit blocked credential POST."""
+
+
 class JournalCapacityError(RouterError):
     """The journal is larger than the managed size: no partial snapshot is ever used."""
+
+
+def _block_time(tree, *, missing):
+    """Only one plain direct BlockTime is a verified value."""
+    if tree.tag != "SessionInfo":
+        return ""
+    fields = [element for element in tree.iter()
+              if element.tag.rsplit("}", 1)[-1] == "BlockTime"]
+    if not fields:
+        return missing
+    if len(fields) != 1 or fields[0] not in tree.findall("BlockTime") or len(fields[0]) or fields[0].attrib:
+        return ""
+    return fields[0].text or ""
 
 
 class RouterUnavailableError(RouterError):
@@ -32,21 +62,26 @@ class RouterUnavailableError(RouterError):
 
 
 # Fixed local categories for translated diagnostics, never remote or user data.
+PreflightReason = Literal['other', 'connection', 'journal_full', 'journal_unavailable',
+                          'journal_unreadable', 'clock_hold', 'quota', 'quota_store', 'previous_changed', 'session_margin', 'session_margin_reserved', 'reply_changed', 'block_time', 'login_confirmation_required']
 PREFLIGHT_REASONS = frozenset({'other', 'connection', 'journal_full', 'journal_unavailable', 'journal_unreadable',
-                               'clock_hold', 'quota', 'quota_store', 'previous_changed'})
+                               'clock_hold', 'quota', 'quota_store', 'previous_changed', 'session_margin', 'session_margin_reserved', 'reply_changed', 'block_time', 'login_confirmation_required'})
 
 
 class SendPreflightError(RouterError):
     """Safe diagnostic before any SMS mutation."""
 
-    def __init__(self, message: str, reason: str = 'other') -> None:
+    def __init__(self, message: str, reason: PreflightReason = 'other', *, wait_seconds: int | None = None) -> None:
         super().__init__(message)
         self.reason = reason
+        self.wait_seconds = wait_seconds if type(wait_seconds) is int and 0 < wait_seconds <= 86400 else None
 
 
 # Conservative LAB threshold, not a firmware capacity guarantee.
 JOURNAL_THRESHOLD = 100
 REQUEST_TIMEOUT = 15
+POLL_READ_TIMEOUT = 30
+POLL_LOGOUT_TIMEOUT = 15
 # Six requests from apply through confirmed, allowing timeout rounding and slack.
 SEND_MARGIN = 6 * (REQUEST_TIMEOUT + 1) + 4
 DELETE_MARGIN = 2 * (REQUEST_TIMEOUT + 1) + 4  # delete and readback
@@ -57,7 +92,7 @@ async def _permit(guard, authorize=None, *, margin=0):
     remaining = await authorize() if authorize is not None else None
     guard()
     if remaining is not None and remaining <= margin:
-        raise SendPreflightError("Tempo insufficiente: aggiorna il registro e riconferma")
+        raise SendPreflightError("Tempo insufficiente: aggiorna il registro e riconferma", "session_margin")
 
 
 class RouterAuthError(RouterError):
@@ -257,6 +292,25 @@ async def _finish_locked(awaitable):
             break
     return task, interrupted
 
+class RouterIOLock(asyncio.Lock):
+    """Expose queued foreground requests without inspecting asyncio internals."""
+
+    def __init__(self):
+        super().__init__()
+        self.pending = 0
+
+    async def acquire(self):
+        self.pending += 1
+        try:
+            return await super().acquire()
+        finally:
+            self.pending -= 1
+
+
+class _PollYield(Exception):
+    """Foreground I/O is waiting; end the observation without backoff."""
+
+
 class RouterClient:
     def __init__(self, base: str, pin: bytes, username: str, password: str, secret: str, session: aiohttp.ClientSession, *, lock: asyncio.Lock | None = None):
         self.base=base.rstrip('/')
@@ -268,8 +322,11 @@ class RouterClient:
         self.otp=pyotp.TOTP(validate_credentials(username,password,secret))
         self.session=session
         self._sid=None
-        self._lock=lock if lock is not None else asyncio.Lock()
-        self._attempts=deque()
+        self.on_block_time = lambda seconds: None
+        self.on_block_clear = lambda: None
+        self.on_login_blocked = lambda: None
+        self.before_login = lambda: None
+        self._lock=lock if lock is not None else RouterIOLock()
 
     async def _request(self, method: str, name: str, *, data=None, params=None, xml=False):
         try:
@@ -303,18 +360,41 @@ class RouterClient:
         except (ValueError,ET.ParseError,UnicodeError,RecursionError):
             raise RouterError('Risposta router non interpretabile') from None
 
-    async def _login(self,guard=lambda:None,authorize=None):
+    def _raise_block_time(self, message, value):
+        error = RouterBlockTimeError(message, value)
+        self.on_block_time(error.seconds)
+        raise error
+
+    async def _login(self,guard=lambda:None,authorize=None,*,after_challenge=lambda:None):
         await _permit(guard, authorize)
         self._sid=None
+        self.before_login()
         tree=await self._request('GET','login_sid.lua',params={'version':'2'},xml=True)
-        if tree.findtext('BlockTime','0')!='0':
-            raise RouterError('Router temporaneamente blocca gli accessi')
+        block_time = _block_time(tree, missing='')
+        if block_time != '0':
+            self._raise_block_time('Router temporaneamente blocca gli accessi', block_time)
+        after_challenge()
+        challenges = list(tree.iter('Challenge'))
+        if len(challenges) != 1 or challenges[0] not in tree.findall('Challenge') or len(challenges[0]):
+            raise RouterError('Challenge PBKDF2 non valido; nessun fallback MD5')
         challenge=tree.findtext('Challenge','')
         response=await asyncio.to_thread(challenge_response,challenge,self.password)
         await _permit(guard, authorize)
+        self.on_block_clear()
         tree=await self._request('POST','login_sid.lua',data={'version':'2','username':self.username,'response':response},xml=True)
         sid = tree.findtext('SID')
-        if tree.tag != 'SessionInfo' or len(tree.findall('SID')) != 1 or tree.findtext('BlockTime','0') != '0':
+        block_time = _block_time(tree, missing='0')
+        if block_time != '0':
+            if (sid == '0000000000000000' and re.fullmatch(r"[1-9][0-9]{0,9}", block_time)
+                    and len(tree.findall('SID')) == 1
+                    and sum(element.tag.rsplit('}', 1)[-1] == 'SID' for element in tree.iter()) == 1 and not len(tree.find('SID'))
+                    and not tree.find('SID').attrib):
+                error = RouterLoginBlockedError('Accesso non confermato con pausa di autenticazione', block_time)
+                self.on_block_time(error.seconds)
+                self.on_login_blocked()
+                raise error
+            self._raise_block_time('Risposta di accesso non verificabile', block_time)
+        if tree.tag != 'SessionInfo' or len(tree.findall('SID')) != 1:
             raise RouterError('Risposta di accesso non verificabile')
         if sid == '0000000000000000':
             raise RouterAuthError('Accesso router negato')
@@ -348,11 +428,12 @@ class RouterClient:
             raise RouterAuthError('Secondo fattore non configurato')
         return info
 
-    async def check(self,*,on_auth_error=lambda:None):
+    async def check(self,*,on_auth_error=lambda:None,before_login=lambda:None):
         async with self._lock:
+            before_login()
             try:
-                await self._login()
-                await self._otp_info()
+                await self._login(guard=before_login)
+                await self._otp_info(guard=before_login)
             except RouterAuthError:
                 on_auth_error()
                 raise
@@ -387,6 +468,57 @@ class RouterClient:
             if oversize is not None:
                 raise oversize
             return msgs
+
+    def _io_queued(self):
+        if isinstance(self._lock, RouterIOLock):
+            return bool(self._lock.pending)
+        # Compatibility with an explicitly supplied standard asyncio.Lock.
+        waiters = getattr(self._lock, "_waiters", ())
+        return any(not waiter.cancelled() for waiter in (waiters or ()))
+
+    async def _poll_logout(self):
+        try:
+            async with asyncio.timeout(POLL_LOGOUT_TIMEOUT):
+                await self._logout()
+        except TimeoutError:
+            return False
+        return True
+
+    async def poll_journal(self, *, guard, on_auth_error):
+        """Skip queued I/O; 45s maximum (30s read + 15s protected logout)."""
+        if self._lock.locked() or self._io_queued():
+            return None
+
+        def poll_guard():
+            guard()
+            if self._io_queued():
+                raise _PollYield
+        async with self._lock:
+            try:
+                async with asyncio.timeout(POLL_READ_TIMEOUT):
+                    await self._login(poll_guard, after_challenge=poll_guard)
+                    await self._otp_info(poll_guard)
+                    poll_guard()
+                    reply=await self._post('data.lua',{'page':'smsList'})
+                    poll_guard()
+                    try:
+                        messages=journal_fields(reply['data']['smsListData']['messages'])
+                    except (KeyError,TypeError):
+                        raise RouterError('Registro SMS non disponibile') from None
+            except _PollYield:
+                return None
+            except RouterAuthError:
+                on_auth_error()
+                raise
+            finally:
+                task, interrupted = await _finish_locked(self._poll_logout())
+                cleanup_complete = task.result()
+                if interrupted is not None:
+                    raise interrupted
+            if not cleanup_complete:
+                raise TimeoutError
+            guard()
+            return messages
 
     async def _delete_journal_index(self,guard,authorize=None):
         await _permit(guard, authorize)
@@ -423,7 +555,10 @@ class RouterClient:
                 return value
             try:
                 await _permit(guard, authorize, margin=DELETE_MARGIN)
-                prior=await ledger.status()
+                try:
+                    prior=await ledger.status()
+                except RouterError:
+                    return result('store_unavailable')
                 if prior['generation']!=expected_generation or (expected_status is not None and prior!=expected_status):
                     return result('changed')
                 await self._login(guard, authorize)
@@ -499,7 +634,7 @@ class RouterClient:
             if expected_reply is not None:
                 uid, digest = expected_reply
                 if deletion_index(rows).get(uid) != digest:
-                    raise SendPreflightError("Messaggio di origine cambiato: nessun SMS inviato")
+                    raise SendPreflightError("Messaggio di origine cambiato: nessun SMS inviato", "reply_changed")
         except (SendPreflightError, RouterAuthError):
             raise
         except RouterUnavailableError:
@@ -508,42 +643,46 @@ class RouterClient:
             raise SendPreflightError("Registro SMS illeggibile: invio bloccato", 'journal_unreadable') from None
         # The local lock cannot prevent inbound traffic between this read and apply.
 
-    async def send_sms(self,target,message,*,guard=lambda:None,reserve=None,settle=None,on_auth_error=lambda:None,expected_reply=None,authorize=None):
+    async def send_sms(self,target,message,*,reserve,settle,guard=lambda:None,on_auth_error=lambda:None,expected_reply=None,authorize=None):
+        """Require a reservation/settlement pair from the attempt ledger."""
         validate_target(target); validate_message(message)
+        if not callable(reserve) or not callable(settle):
+            raise SendPreflightError("Registro quota SMS richiesto", "quota_store")
         async with self._lock:
             try:
                 await _permit(guard, authorize, margin=SEND_MARGIN)  # Recheck after the I/O queue, before reservation.
+                self.before_login()
+            except RouterLoginConfirmationRequired:
+                raise SendPreflightError("Manual router access confirmation required", "login_confirmation_required") from None
             except SendPreflightError:
                 raise
             except RouterError as err:
                 raise SendPreflightError(str(err)) from None
-            now=time.monotonic()
-            while self._attempts and now-self._attempts[0]>=3600:
-                self._attempts.popleft()
-            if self._attempts and (now-self._attempts[-1]<60 or len(self._attempts)>=5):
-                raise SendPreflightError('Limite di invio: attendere prima di un nuovo tentativo', 'quota')
             attempt=None
             sent_request=False
             outcome='not_started'
             cancelled=False
             original_error=False
             recheck_preflight=False
-            reserving=reserve is not None
+            reserving=True
             try:
-                if reserve is not None:
-                    reservation, interrupted = await _finish_locked(reserve())
-                    if interrupted is not None:
-                        # If the store committed, account for the unused attempt.
-                        # If it failed, preserve cancellation; no SMS was started.
-                        try:
-                            attempt=reservation.result()
-                        except (Exception, asyncio.CancelledError):
-                            raise interrupted from None
-                        self._attempts.append(now)
-                        raise interrupted
+                reservation, interrupted = await _finish_locked(reserve())
+                try:
                     attempt=reservation.result()
+                except (Exception, asyncio.CancelledError):
+                    if interrupted is not None:
+                        # If the store failed, preserve cancellation.
+                        raise interrupted from None
+                    raise
+                if type(attempt) is not int or attempt <= 0:
+                    attempt=None
+                    if interrupted is not None:
+                        raise interrupted
+                    raise SendPreflightError("Prenotazione quota SMS non valida", "quota_store")
+                if interrupted is not None:
+                    # A committed reservation counts even when no SMS started.
+                    raise interrupted
                 reserving=False
-                self._attempts.append(now)
                 guard()
                 await self._login(guard, authorize)
                 await self._otp_info(guard, authorize)
@@ -596,12 +735,16 @@ class RouterClient:
                     if isinstance(err,RouterAuthError):
                         raise SendUncertainAuth('Esito non confermato; secondo fattore da verificare. Non reinviare') from None
                     raise SendUncertain('Esito SMS non confermato: controllare registro; nessun retry') from None
+                if isinstance(err, (RouterBlockTimeError, RouterLoginConfirmationRequired)):
+                    err = SendPreflightError("Router temporaneamente blocca gli accessi", "block_time")
                 if isinstance(err, SendPreflightError):
+                    if err.reason == "session_margin":
+                        err = SendPreflightError(str(err), "session_margin_reserved")
                     recheck_preflight=True
                     # Native options map failures to generic translated outcomes.
                     # Only fixed local diagnostics, never the SMS or router response.
-                    _LOGGER.warning("%s", err)
-                    raise
+                    _LOGGER.warning("SMS send preflight rejected (%s)", err.reason if isinstance(err.reason, str) and err.reason in PREFLIGHT_REASONS else "other")
+                    raise err from None
                 if isinstance(err,RouterAuthError): raise
                 if isinstance(err,RouterUnavailableError):
                     raise SendPreflightError('Invio non iniziato: router non raggiungibile o certificato non verificato', 'connection') from None
@@ -615,7 +758,7 @@ class RouterClient:
                     try:
                         await self._logout()
                     finally:
-                        if attempt is not None and settle is not None:
+                        if attempt is not None:
                             await settle(attempt,outcome)
 
                 # The shared router lock must remain held until logout and the

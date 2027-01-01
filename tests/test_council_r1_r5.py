@@ -76,7 +76,7 @@ class Harness(unittest.IsolatedAsyncioTestCase):
     def options_flow(self):
         flow = cf.VZFritzSMSOptions()
         flow.hass = self.hass
-        for name in ("async_show_form", "async_create_entry", "async_abort"):
+        for name in ("async_show_form", "async_show_menu", "async_create_entry", "async_abort"):
             self.enterContext(patch.object(flow, name, new=lambda **kw: kw))
         return flow
 
@@ -84,9 +84,8 @@ class Harness(unittest.IsolatedAsyncioTestCase):
         self.entry.options["verified_send"] = self.runtime.options["verified_send"] = False
 
     def elapse(self):
-        """Move both independent limiters beyond the one minute spacing."""
+        """Advance the durable quota clock beyond the one minute spacing."""
         self.wall += 61
-        self.c._attempts.clear()
 
     def stored(self):
         if not self.b.path.is_file():
@@ -234,7 +233,7 @@ class VerificationOutcome(Harness):
         self.mock.fail = lambda path, fields: False
         self.mock.mode = "blocked"
         self.elapse()
-        await self.rejected("test_not_started")
+        await self.rejected("test_not_started_block_time")
         self.entry.async_start_reauth.assert_not_called()
 
     async def test_rejected_credentials_revoke_and_are_proven_not_started(self):
@@ -244,12 +243,57 @@ class VerificationOutcome(Harness):
         self.assertFalse(self.runtime.active)
 
     async def test_clock_hold(self):
-        await self.attempt("router_accepted")
-        await self.attempt("router_accepted")  # second reservation: clock guard is in place
-        flow = await self.open()
-        self.b._boot_id = lambda: OTHER_BOOT
-        await self.rejected("test_not_started_clock_hold", flow)
+        # Import a genuine legacy active hold before the ledger has been observed.
+        from custom_components.vz_fritz_sms.budget import _CREATE,_CLOCK_CREATE,_MARKER
+        with closing(sqlite3.connect(self.b.path)) as db,db:
+            db.execute(_CREATE);db.execute(_CLOCK_CREATE)
+            db.execute("INSERT INTO attempts(at,state) VALUES (?,'router_accepted')",(self.wall,))
+            db.execute('INSERT INTO clock_guard VALUES (1,?,?,?,?,?)',(OTHER_BOOT,self.wall,self.wall,self.wall+86400,1))
+            db.execute("UPDATE sqlite_sequence SET seq=2 WHERE name='attempts'")
+            db.execute('PRAGMA user_version=3')
+        self.b.marker.write_bytes(_MARKER)
+        flow=self.options_flow()
+        await flow.async_step_verify()
+        before = self.stored()
+        blocked = await flow.async_step_verify()
+        self.assertEqual(blocked["step_id"], "verify_wait")
+        self.assertEqual(blocked["menu_options"], ["init"])
+        self.assertEqual(blocked["description_placeholders"], {"wait_minutes": "1440"})
+        self.assertNotIn("errors", blocked)
+        self.assertEqual((await flow.async_step_verify({"confirm": True}))["reason"], "test_reopen")
+        self.assertEqual(self.stored(), before)
         self.assertEqual(self.mock.calls, [])
+        self.assertEqual(self.mock.sends, [])
+        self.assertEqual(self.send_posts(), 0)
+        initial = self.options_flow()
+        self.wall += 61
+        waiting = await initial.async_step_verify()
+        self.assertEqual(waiting["step_id"], "verify_wait")
+        self.assertEqual(waiting["description_placeholders"], {"wait_minutes": "1439"})
+        self.assertEqual(waiting["menu_options"], ["init"])
+        self.assertEqual((await initial.async_step_verify_wait({"confirm": True}))["step_id"], "verify_wait")
+        self.assertEqual((await initial.async_step_verify({"confirm": True}))["reason"], "test_reopen")
+        self.assertEqual(self.stored(), before)
+        self.assertEqual(self.mock.calls, [])
+        self.wall += 86400
+        reopened = await initial.async_step_verify()
+        self.assertEqual(reopened["step_id"], "verify")
+        self.assertIs(reopened["data_schema"]({})["confirm"], False)
+        self.assertEqual(self.send_posts(), 0)
+        initial = self.options_flow()
+        await initial.async_step_verify()
+        with patch.object(self.runtime, "send_sms", side_effect=SendPreflightError("synthetic", "clock_hold")), patch.object(self.runtime, "clock_hold_seconds", side_effect=RouterError("synthetic unavailable")):
+            unavailable = await initial.async_step_verify({"confirm": True})
+        self.assertEqual(unavailable["reason"], "quota_unavailable")
+        self.assertEqual(self.send_posts(), 0)
+        race = self.options_flow()
+        await race.async_step_verify()
+        with patch.object(self.runtime, "send_sms", side_effect=SendPreflightError("synthetic", "clock_hold")), patch.object(self.runtime, "clock_hold_seconds", return_value=61):
+            waiting = await race.async_step_verify({"confirm": True})
+        self.assertEqual(waiting["step_id"], "verify_wait")
+        self.assertEqual(waiting["description_placeholders"], {"wait_minutes": "2"})
+        self.assertEqual((await race.async_step_verify({"confirm": True}))["reason"], "test_reopen")
+        self.assertEqual(self.send_posts(), 0)
 
     async def test_changed_previous_outcome_and_invalid_ledger(self):
         await self.attempt("router_accepted")
@@ -437,12 +481,14 @@ class RetainedRisk(Harness):
         self.unverified()
         flow = self.options_flow()
         form = await flow.async_step_verify()
-        self.assertIn("esito incerto", form["description_placeholders"]["previous"])
+        self.assertEqual(form["step_id"], "verify_uncertain")
+        self.assertEqual("⚠", form["description_placeholders"]["previous"])
         self.entry.options["verified_send"] = self.runtime.options["verified_send"] = True
         flow = self.options_flow()
         await flow.async_step_compose()
         form = await flow.async_step_compose({"recipient": TARGET, "message": "LAB"})
-        self.assertIn("esito incerto", form["description_placeholders"]["previous"])
+        self.assertEqual(form["step_id"], "manual_confirm_uncertain")
+        self.assertEqual("⚠", form["description_placeholders"]["previous"])
         result = await flow.async_step_manual_confirm({"review": "LAB", "confirm": True})
         self.assertEqual(result, {"reason": "manual_accepted"})
         self.assertEqual(self.mock.sends, ["LAB"])
@@ -461,18 +507,22 @@ class RetainedRisk(Harness):
         await self.uncertain_then_not_started()
         await self.notify.async_send_message("LAB")
         self.assertEqual(self.mock.sends, ["LAB"])
-        self.c._attempts.clear()
-        with self.assertRaisesRegex(sms.HomeAssistantError, "un minuto"):
+        with self.assertRaises(sms.HomeAssistantError) as caught:
             await self.notify.async_send_message("LAB")
+        self.assertEqual(caught.exception.translation_key, "notify_quota")
         self.assertEqual(self.mock.sends, ["LAB"])
 
     async def test_retention_limit_of_the_projection(self):
-        """Documented limit: rows past the quota window are pruned on reservation."""
-        await self.attempt("uncertain")
-        self.wall += 3600
+        """Expired attempts stop consuming quota, but unresolved risk is retained."""
+        first = await self.attempt("uncertain")
+        known = await self.attempt("router_accepted")
+        self.wall += 86400
         self.assertEqual((await self.b.status())["review_outcome"], "uncertain")
-        await self.attempt("not_started")
-        self.assertEqual((await self.b.status())["review_outcome"], "not_started")
+        latest = await self.attempt("not_started")
+        self.assertGreater(latest, known)
+        status = await self.b.status()
+        self.assertEqual((status["last_outcome"], status["review_outcome"]), ("not_started", "uncertain"))
+        self.assertEqual([(i, state) for i, _, state in self.stored()], [(first, "uncertain"), (latest, "not_started")])
 
 
 if __name__ == "__main__":
