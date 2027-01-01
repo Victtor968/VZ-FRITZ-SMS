@@ -107,7 +107,12 @@ def main():
         polling = importlib.import_module(package_name + ".polling")
         panel = importlib.import_module(package_name + ".panel_api")
         config_flow = importlib.import_module(package_name + ".config_flow")
+        integration = importlib.import_module(package_name)
         additional += (
+            (integration, None, "_track_block_time", "require_confirmation if automatic else (lambda: None)", "require_confirmation", "tests.test_polling_q02.PollingTests.test_manual_reconfigure_block_does_not_latch_healthy_runtime"),
+            (integration, None, "_track_block_time", "            entry.async_start_reauth(hass)", "            pass", "tests.test_polling_q02.PollingTests.test_foreground_post_block_prevents_automatic_login_after_deadline"),
+            (router, "RouterClient", "_login", "and not tree.find('SID').attrib", "and True", "tests.test_polling_q02.PollingTests.test_blocktime_ambiguous_never_sends_credentials_or_clears_pause"),
+            (router, "RouterClient", "send_sms", "                self.before_login()\n            except RouterLoginConfirmationRequired:", "                pass\n            except RouterLoginConfirmationRequired:", "tests.test_polling_q02.PollingTests.test_foreground_post_block_prevents_automatic_login_after_deadline"),
             (config_flow, None, "not_started_key",
              'f"{prefix}_{err.reason}"',
              '(f"{prefix}_reply_changed" if err.reason == "block_time" else f"{prefix}_block_time" if err.reason == "reply_changed" else f"{prefix}_{err.reason}")',

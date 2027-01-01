@@ -2,7 +2,7 @@
 
 ## Che cosa significa lo stato
 
-L'entità Notify è **indisponibile** quando l'integrazione sa di non poter inviare: attesa prudenziale dell'orologio in corso, registro quota illeggibile o mancante, profilo quota invalido, invio non verificato o disabilitato, credenziali revocate, configurazione in ricarica.
+L'entità Notify è **indisponibile** quando l'integrazione sa di non poter inviare: attesa prudenziale dell'orologio in corso, registro quota illeggibile o mancante, profilo quota invalido, invio non verificato o disabilitato, credenziali revocate, conferma manuale dell’accesso richiesta dopo un POST autenticazione con SID zero e BlockTime positivo, configurazione in ricarica. Il latch riguarda soltanto l’accesso automatico: un errore in Riconfigura non sospende permanentemente le credenziali valide già salvate. La pausa temporanea BlockTime rimane rispettata. Se richiesto, completa il flusso di riautenticazione guidato; la diagnostica espone soltanto `login_confirmation_required` come booleano.
 
 **Disponibile** vuol dire soltanto che, all'ultima lettura locale, nessuno di questi blocchi era noto. Non certifica che il router sia raggiungibile né che un SMS verrà consegnato: il timer quota è esclusivamente locale e il router può andare offline tra un tentativo e l'altro.
 

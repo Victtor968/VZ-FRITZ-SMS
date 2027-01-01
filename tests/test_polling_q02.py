@@ -257,6 +257,15 @@ class PollingTests(RealCorePanelTests):
             self.assertEqual(request.await_count, 2)
         self.assertEqual(revoked, [])
         self.assertGreater(state["poll_block_until"], time.monotonic())
+        # A SID with attributes is not authoritative, even if its text is
+        # zero and BlockTime is positive. Do not start a reauth latch.
+        post = ET.fromstring("<SessionInfo><SID x='unverified'>0000000000000000</SID><BlockTime>4</BlockTime></SessionInfo>")
+        with patch.object(client, "_request", AsyncMock(side_effect=[valid,post])) as request:
+            with self.assertRaises(RouterBlockTimeError) as caught:
+                await client.check()
+            self.assertIs(type(caught.exception),RouterBlockTimeError)
+            self.assertEqual(request.await_count,2)
+        self.assertFalse(state.get("login_confirmation_required", False))
         self.mock.mode = "normal"
         await client.check()
         self.assertEqual(state["poll_block_until"], 0)
