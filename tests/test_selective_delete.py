@@ -4,7 +4,7 @@ import asyncio, copy, unittest
 from aiohttp import web
 from custom_components.vz_fritz_sms.router import RouterClient, RouterError, journal_fields, deletion_index, deletion_selection
 from tests import test_protocol as tp
-from custom_components.vz_fritz_sms.budget import DeletionLedger
+from custom_components.vz_fritz_sms.budget import AttemptBudget, DeletionLedger
 MockRouter=tp.MockRouter
 SID=tp.SID
 
@@ -63,6 +63,7 @@ class SelectiveDeleteTests(unittest.IsolatedAsyncioTestCase):
         from tests.test_protocol import make_tls, SECRET, PASSWORD
         from aiohttp import ClientSession
         self.tmp=tempfile.TemporaryDirectory()
+        self.budget=AttemptBudget(self.tmp.name+"/attempts.sqlite3")
         self.ledger=DeletionLedger(self.tmp.name+"/delete.sqlite3")
         ctx,pin=make_tls(self.tmp.name)
         self.mock=DeleteMock()
@@ -130,8 +131,9 @@ class SelectiveDeleteTests(unittest.IsolatedAsyncioTestCase):
         digest=deletion_index(snap)[10]
         self.mock.records[0]["text"]="Synthetic replacement"
         with self.assertRaises(RouterError):
-            await self.c.send_sms("+39000000000","Synthetic reply",expected_reply=(10,digest))
+            await self.c.send_sms("+39000000000","Synthetic reply",reserve=self.budget.reserve,settle=self.budget.settle,expected_reply=(10,digest))
         self.assertEqual(self.mock.send_requests,0)
+        self.assertEqual((await self.budget.status())["last_outcome"], "not_started")
 
     async def test_parallel_old_confirmation_after_bad_ack(self):
         snap=await self.c.read_journal(full_snapshot=True)
@@ -151,8 +153,9 @@ class SelectiveDeleteTests(unittest.IsolatedAsyncioTestCase):
     async def test_unprojected_reply_field_change(self):
         snap=await self.c.read_journal(full_snapshot=True)
         self.mock.records[0]['unknown_generation']='changed'
-        with self.assertRaises(RouterError):await self.c.send_sms("+39000000000","Synthetic reply",expected_reply=(10,deletion_index(snap)[10]))
+        with self.assertRaises(RouterError):await self.c.send_sms("+39000000000","Synthetic reply",reserve=self.budget.reserve,settle=self.budget.settle,expected_reply=(10,deletion_index(snap)[10]))
         self.assertEqual(self.mock.send_requests,0)
+        self.assertEqual((await self.budget.status())["last_outcome"], "not_started")
 
     async def test_cancel_after_delete_persists_uncertain(self):
         snapshot=await self.c.read_journal(full_snapshot=True)

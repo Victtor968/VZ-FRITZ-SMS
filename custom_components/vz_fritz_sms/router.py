@@ -10,10 +10,8 @@ import ipaddress
 import json
 import logging
 import re
-import time
 import unicodedata
 from xml.etree import ElementTree as ET
-from collections import deque
 import aiohttp
 import pyotp
 
@@ -269,7 +267,6 @@ class RouterClient:
         self.session=session
         self._sid=None
         self._lock=lock if lock is not None else asyncio.Lock()
-        self._attempts=deque()
 
     async def _request(self, method: str, name: str, *, data=None, params=None, xml=False):
         try:
@@ -508,8 +505,11 @@ class RouterClient:
             raise SendPreflightError("Registro SMS illeggibile: invio bloccato", 'journal_unreadable') from None
         # The local lock cannot prevent inbound traffic between this read and apply.
 
-    async def send_sms(self,target,message,*,guard=lambda:None,reserve=None,settle=None,on_auth_error=lambda:None,expected_reply=None,authorize=None):
+    async def send_sms(self,target,message,*,reserve,settle,guard=lambda:None,on_auth_error=lambda:None,expected_reply=None,authorize=None):
+        """Require a reservation/settlement pair from the attempt ledger."""
         validate_target(target); validate_message(message)
+        if not callable(reserve) or not callable(settle):
+            raise SendPreflightError("Registro quota SMS richiesto", "quota_store")
         async with self._lock:
             try:
                 await _permit(guard, authorize, margin=SEND_MARGIN)  # Recheck after the I/O queue, before reservation.
@@ -517,33 +517,31 @@ class RouterClient:
                 raise
             except RouterError as err:
                 raise SendPreflightError(str(err)) from None
-            now=time.monotonic()
-            while self._attempts and now-self._attempts[0]>=3600:
-                self._attempts.popleft()
-            if self._attempts and (now-self._attempts[-1]<60 or len(self._attempts)>=5):
-                raise SendPreflightError('Limite di invio: attendere prima di un nuovo tentativo', 'quota')
             attempt=None
             sent_request=False
             outcome='not_started'
             cancelled=False
             original_error=False
             recheck_preflight=False
-            reserving=reserve is not None
+            reserving=True
             try:
-                if reserve is not None:
-                    reservation, interrupted = await _finish_locked(reserve())
-                    if interrupted is not None:
-                        # If the store committed, account for the unused attempt.
-                        # If it failed, preserve cancellation; no SMS was started.
-                        try:
-                            attempt=reservation.result()
-                        except (Exception, asyncio.CancelledError):
-                            raise interrupted from None
-                        self._attempts.append(now)
-                        raise interrupted
+                reservation, interrupted = await _finish_locked(reserve())
+                try:
                     attempt=reservation.result()
+                except (Exception, asyncio.CancelledError):
+                    if interrupted is not None:
+                        # If the store failed, preserve cancellation.
+                        raise interrupted from None
+                    raise
+                if type(attempt) is not int or attempt <= 0:
+                    attempt=None
+                    if interrupted is not None:
+                        raise interrupted
+                    raise SendPreflightError("Prenotazione quota SMS non valida", "quota_store")
+                if interrupted is not None:
+                    # A committed reservation counts even when no SMS started.
+                    raise interrupted
                 reserving=False
-                self._attempts.append(now)
                 guard()
                 await self._login(guard, authorize)
                 await self._otp_info(guard, authorize)
@@ -615,7 +613,7 @@ class RouterClient:
                     try:
                         await self._logout()
                     finally:
-                        if attempt is not None and settle is not None:
+                        if attempt is not None:
                             await settle(attempt,outcome)
 
                 # The shared router lock must remain held until logout and the

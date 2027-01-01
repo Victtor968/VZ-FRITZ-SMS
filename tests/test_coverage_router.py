@@ -3,14 +3,13 @@ import asyncio
 import json
 import sqlite3
 import tempfile
-import time
 import unittest
 from contextlib import closing
 
 from aiohttp import web, ClientSession, ClientResponse
 
 from custom_components.vz_fritz_sms import router as r
-from custom_components.vz_fritz_sms.budget import DeletionLedger
+from custom_components.vz_fritz_sms.budget import AttemptBudget, DeletionLedger
 from tests.test_protocol import make_tls, SECRET, PASSWORD, TARGET, SID
 from tests.test_selective_delete import DeleteMock, row
 
@@ -373,12 +372,23 @@ class SendTests(Base):
         return self.client.send_sms(TARGET, "Prova", **kwargs)
 
     async def test_positive_control_and_stale_rate_window_is_pruned(self):
-        old = time.monotonic() - 3601
-        self.client._attempts.extend([old] * 5)
-        await self.send()
+        budget = AttemptBudget(self.tmp.name + "/attempts.sqlite3")
+        now = 6000
+        budget._clock = budget._monotonic = lambda: now
+        for _ in range(5):
+            ident = await budget.reserve()
+            await budget.settle(ident, "not_started")
+            now += 60
+        now = 9840
+        async def settle(ident, outcome):
+            await budget.settle(ident, outcome)
+            await self.settle(ident, outcome)
+        await self.send(reserve=budget.reserve, settle=settle)
         self.assertEqual(self.mock.final_sends, ["Prova"])
-        self.assertEqual(self.settled, [(7, "router_accepted")])
-        self.assertEqual(len(self.client._attempts), 1)
+        self.assertEqual(self.settled, [(6, "router_accepted")])
+        with closing(sqlite3.connect(budget.path)) as conn:
+            self.assertEqual(conn.execute("SELECT id,state FROM attempts").fetchall(),
+                             [(6, "router_accepted")])
 
     async def assert_uncertain(self, key, value):
         self.mock.fault[key] = value
@@ -427,8 +437,13 @@ class SendTests(Base):
         release.set()
         with self.assertRaises(asyncio.CancelledError):
             await asyncio.wait_for(task, 5)
-        self.assertEqual((self.mock.calls, self.settled, len(self.client._attempts)), ([], [], 0))
+        self.assertEqual((self.mock.calls, self.settled), ([], []))
         self.assertFalse(self.client._lock.locked())
+        # A failed reservation leaves no second, volatile quota to clear.
+        budget = AttemptBudget(self.tmp.name + "/attempts.sqlite3")
+        await self.send(reserve=budget.reserve, settle=budget.settle)
+        self.assertEqual(self.mock.final_sends, ["Prova"])
+        self.assertEqual((await budget.status())["last_outcome"], "router_accepted")
 
     async def test_process_interrupt_with_failed_settlement(self):
         """Preserve an original process interruption if durable settlement also fails."""

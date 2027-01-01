@@ -73,7 +73,6 @@ async def exercise(hass, session, entry, router, state):
     def elapse(seconds=61):
         nonlocal now
         now += seconds
-        entry.runtime_data.client._attempts.clear()
 
     def send_posts():
         return sum(fields.get("page") == "smsSendMsg" for _, fields in router.calls)

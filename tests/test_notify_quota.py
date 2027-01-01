@@ -4,6 +4,8 @@ Only wall/monotonic values are synthetic, so an hour is not waited for. Expiry
 tests leave one second of hold and let the real event-loop timer fire.
 """
 import asyncio
+from contextlib import closing
+import sqlite3
 from pathlib import Path
 import time
 from unittest.mock import patch
@@ -53,8 +55,7 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         self.budget._monotonic = lambda: self.mono
         await self.send()
         self.assertEqual(len(self.mock.sends), 1)
-        # RouterClient also spaces its own attempts by 60 real seconds, before
-        # reaching the ledger. A real reload gives a new client, same ledger.
+        # A real reload must preserve the durable ledger across client replacement.
         self.assertTrue(await self.hass.config_entries.async_reload(self.entry.entry_id))
         self.runtime = self.entry.runtime_data
         self.assert_available()
@@ -180,6 +181,71 @@ class NotifyQuota(fixtures.RealCorePanelTests):
         self.assert_blocked_without_timer()
 
     # Outcomes -----------------------------------------------------------------
+
+    async def test_all_send_entry_points_share_rolling_quota(self):
+        await self.configure()
+        await self.set_options(enable_manual_send=True)
+        self.budget = self.entry.runtime_data.budget
+        self.wall = self.mono = 100000.0
+        self.budget._clock = lambda: self.wall
+        self.budget._monotonic = lambda: self.mono
+        self.admin = Context(user_id=(await self.user("admin")).id)
+
+        async def form(step, data):
+            return await self.hass.config_entries.options.async_configure(step["flow_id"], data)
+
+        async def menu(name):
+            step = await self.hass.config_entries.options.async_init(self.entry.entry_id)
+            return await form(step, {"next_step_id": name})
+
+        async def verify():
+            return await form(await menu("verify"), {"confirm": True})
+
+        async def manual():
+            step = await form(await menu("management"), {"next_step_id": "compose"})
+            review = await form(step, {"recipient": fixtures.TARGET, "message": "LAB"})
+            return await form(review, {"review": "LAB", "confirm": True})
+
+        def states():
+            with closing(sqlite3.connect(self.store)) as conn:
+                return conn.execute("SELECT state FROM attempts ORDER BY id").fetchall()
+
+        self.assertEqual((await verify())["type"], "create_entry")
+        await self.hass.async_block_till_done()
+        self.eid = self.entry.runtime_data.notify_entities[-1].entity_id
+        self.assertEqual(states(), [("router_accepted",)])
+        self.advance(59)
+        self.assertEqual((await manual())["reason"], "manual_not_started_quota")
+        with self.assertRaisesRegex(HomeAssistantError, "almeno un minuto"):
+            await self.send()
+        self.assertEqual(len(self.mock.sends), 1)
+        self.assertEqual(states(), [("router_accepted",)])
+        self.advance(1)
+        self.assertEqual((await manual())["reason"], "manual_accepted")
+        self.advance(60)
+        outcomes = await asyncio.gather(self.send(), self.send(), return_exceptions=True)
+        self.assertEqual(sum(result is None for result in outcomes), 1)
+        self.assertEqual(sum(isinstance(result, HomeAssistantError) for result in outcomes), 1)
+        self.advance(60)
+        self.assertEqual((await manual())["reason"], "manual_accepted")
+        self.advance(60)
+        await self.send()
+        self.assertEqual(len(self.mock.sends), 5)
+        self.assertEqual(states(), [("router_accepted",)] * 5)
+
+        # A reload and a fresh verification form must carry the same history.
+        self.advance(3359)
+        await self.set_options(verified_send=False)
+        self.assertIs(self.entry.runtime_data.budget, self.budget)
+        result = await verify()
+        self.assertEqual(result["errors"], {"base": "test_not_started_quota"})
+        self.assertEqual(len(self.mock.sends), 5)
+        self.assertEqual(states(), [("router_accepted",)] * 5)
+        self.advance(1)
+        self.assertEqual((await verify())["type"], "create_entry")
+        await self.hass.async_block_till_done()
+        self.assertEqual(len(self.mock.sends), 6)
+        self.assertEqual(states(), [("router_accepted",)] * 5)
 
     async def test_store_error_on_send_then_admin_read_after_repair(self):
         await self.verified_with_clock()

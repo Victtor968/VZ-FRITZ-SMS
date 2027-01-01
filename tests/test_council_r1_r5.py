@@ -84,9 +84,8 @@ class Harness(unittest.IsolatedAsyncioTestCase):
         self.entry.options["verified_send"] = self.runtime.options["verified_send"] = False
 
     def elapse(self):
-        """Move both independent limiters beyond the one minute spacing."""
+        """Advance the durable quota clock beyond the one minute spacing."""
         self.wall += 61
-        self.c._attempts.clear()
 
     def stored(self):
         if not self.b.path.is_file():
@@ -461,7 +460,6 @@ class RetainedRisk(Harness):
         await self.uncertain_then_not_started()
         await self.notify.async_send_message("LAB")
         self.assertEqual(self.mock.sends, ["LAB"])
-        self.c._attempts.clear()
         with self.assertRaisesRegex(sms.HomeAssistantError, "un minuto"):
             await self.notify.async_send_message("LAB")
         self.assertEqual(self.mock.sends, ["LAB"])
