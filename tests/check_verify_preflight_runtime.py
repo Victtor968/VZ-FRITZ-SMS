@@ -139,8 +139,8 @@ async def exercise(hass, session, entry, router, state):
     for language in ("en", "it"):
         loaded = await async_get_translations(hass, language, "options", ["vz_fritz_sms"])
         sentence = "Esito precedente incerto." if language == "it" else "Previous outcome uncertain."
-        for step in ("verify", "manual_confirm", "delete_confirm"):
-            prefix = f"component.vz_fritz_sms.options.step.{step}"
+        for consent_step in ("verify", "manual_confirm", "delete_confirm"):
+            prefix = f"component.vz_fritz_sms.options.step.{consent_step}"
             assert loaded[prefix + "_uncertain.description"].startswith(sentence)
             assert not loaded[prefix + ".description"].startswith(sentence)
 

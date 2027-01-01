@@ -233,7 +233,7 @@ class VerificationOutcome(Harness):
         self.mock.fail = lambda path, fields: False
         self.mock.mode = "blocked"
         self.elapse()
-        await self.rejected("test_not_started")
+        await self.rejected("test_not_started_block_time")
         self.entry.async_start_reauth.assert_not_called()
 
     async def test_rejected_credentials_revoke_and_are_proven_not_started(self):

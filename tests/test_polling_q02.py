@@ -389,6 +389,14 @@ class PollingTests(RealCorePanelTests):
         self.assertFalse(self.entry.options["enable_delete"])
         self.assertFalse(self.entry.options["enable_manual_send"])
         self.assertFalse(self.mock.auth)
+        # Revocation schedules a Core reload: await the actual fail-closed
+        # setup result rather than interrupting the credential check at teardown.
+        await self.hass.async_block_till_done()
+        self.assertEqual(self.entry.state.value, "setup_error")
+        self.assertFalse(poller.runtime.is_current())
+        self.assertFalse(self.entry.options["verified_send"])
+        self.assertFalse(self.mock.auth)
+        self.assertEqual((self.mock.sends, self.mock.deletes), ([], []))
 
     async def test_native_uid_reuse_and_flags(self):
         await self.set_options(poll_interval="15")
