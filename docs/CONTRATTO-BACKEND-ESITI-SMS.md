@@ -30,6 +30,11 @@ Ogni altro errore del WebSocket resta `sms_unavailable`.
 | `quota` | un minuto fra i tentativi, 5/ora e 20/24h (Prudente) oppure 12/ora e 30/24h (Domotica) |
 | `quota_store` | registro locale della quota non disponibile o non valido |
 | `previous_changed` | la coppia vista in anteprima non è più attuale |
+| `session_margin` | margine sessione insufficiente prima della prenotazione |
+| `session_margin_reserved` | margine sessione insufficiente dopo prenotazione; il tentativo conta |
+| `reply_changed` | messaggio di origine della risposta cambiato; nessun invio |
+| `block_time` | pausa di autenticazione del router: rispettare il tempo indicato |
+| `login_confirmation_required` | conferma manuale di accesso richiesta; nessun invio automatico |
 | `other` | runtime o autorizzazione revocati, tempo insufficiente, origine della risposta cambiata, altro rifiuto locale |
 
 Le credenziali rifiutate prima dell'invio restano `RouterAuthError`. Dopo la prima richiesta di invio ogni errore è `SendUncertain` o `SendUncertainAuth`.

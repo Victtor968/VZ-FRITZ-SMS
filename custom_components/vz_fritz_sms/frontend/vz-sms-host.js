@@ -5,7 +5,7 @@ import {resolveLocale,translate} from './vz-sms-i18n.js';
 class VzSmsHost extends HTMLElement {
   constructor() {
     super(); this.attachShadow({mode:'open'}); this.client = null; this.connection = null; this.principal = null;
-    this.view = null; this._hass = null; this._panel = null; this.demo=null; this.demoBusy=false; this._narrow=false;
+    this.view = null; this._hass = null; this._panel = null; this.demo=null; this.demoBusy=false; this._narrow=false;this._openingPending=true;this._onVisible=()=>this._loadOnOpen();
   }
   set hass(value) {
     this._hass=value; this.lang=resolveLocale(value);
@@ -32,9 +32,17 @@ class VzSmsHost extends HTMLElement {
       const element=document.createElement('vz-sms-panel');element.adapter=client;
       this.shadowRoot.replaceChildren(element);this.view=element;this.demo=null;
     }
-    this.view.hass=value;this.view.panel=this._panel;this.updateMenu();this.updateDemo();
+    this.view.hass=value;this.view.panel=this._panel;this.updateMenu();this.updateDemo();this._loadOnOpen();
   }
-  set panel(value){this._panel=value;if(this.view)this.view.panel=value;}
+  set panel(value){this._panel=value;if(this.view)this.view.panel=value;this._loadOnOpen();}
+  connectedCallback(){document.addEventListener("visibilitychange",this._onVisible);queueMicrotask(this._onVisible);}
+  _loadOnOpen(){
+    // One foreground read on opening this admin workspace. Never refresh on
+    // an ordinary HA update, failed read, token expiry, role change or retry.
+    if(!this._openingPending || !this.isConnected || !this.view?.isConnected || !this._panel || document.visibilityState!=="visible")return;
+    this._openingPending=false;
+    void this.view._load();
+  }
   set narrow(value){this._narrow=Boolean(value);this.updateMenu();}
   updateMenu(){if(!this.view)return;let menu=this.view.querySelector('ha-menu-button');if(!menu){menu=document.createElement('ha-menu-button');menu.slot='menu';this.view.append(menu);}menu.hass=this._hass;menu.narrow=this._narrow;menu.hidden=!this._narrow;}
   _t(key){return translate(this.lang,key);}
@@ -71,6 +79,6 @@ class VzSmsHost extends HTMLElement {
     try{await h.callService('input_boolean',next?'turn_on':'turn_off',{}, {entity_id:'input_boolean.vz_sms_demo_alarm'});status.dataset.code=next?'demo_on_done':'demo_off_done';}
     catch{status.dataset.code='demo_failed';}finally{this.demoBusy=false;this.updateDemo();}
   }
-  disconnectedCallback(){this.shadowRoot.replaceChildren();this.view=null;this.demo=null;this.client=null;this.connection=null;this.principal=null;this._hass=null;}
+  disconnectedCallback(){document.removeEventListener("visibilitychange",this._onVisible);this._openingPending=true;this.shadowRoot.replaceChildren();this.view=null;this.demo=null;this.client=null;this.connection=null;this.principal=null;this._hass=null;}
 }
 if(!customElements.get('vz-sms-host')) customElements.define('vz-sms-host',VzSmsHost);

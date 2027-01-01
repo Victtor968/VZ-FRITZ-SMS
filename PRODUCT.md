@@ -9,7 +9,7 @@ Historical product brief for the 0.4.0 development phase. Current documented evi
 web
 
 ## Users
-Home Assistant administrators using the existing VZ FRITZ SMS integration; Vittorio uses primarily iPhone, but wants excellent Mac, tablet and desktop behavior. Other household users are not authorized to read or mutate SMS merely by accessing HA.
+Home Assistant administrators using the existing VZ FRITZ SMS integration; Vittorio uses primarily iPhone, but wants excellent Mac, tablet and desktop behavior. Other household users are not authorized to read/manage the journal merely by accessing HA; an HA user with control permission on the Notify entity can send to the fixed configured recipient and consume quota.
 
 ## Product Purpose
 A dedicated HA workspace to consult, search and manage SMS from a compatible FRITZ!Box mobile router, without repeatedly navigating integration configuration. Simple composition, reply and selective deletion with unambiguous confirmations and observed outcomes.

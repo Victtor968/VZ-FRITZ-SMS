@@ -2,11 +2,11 @@
 
 [Italiano](README.md) · [English](README.en.md)
 
-**Stable v0.5.0 · RC1 v0.5.1 · 0.5.2 candidate (release verification pending).**
+**Stable v0.5.0 · RC1 v0.5.1 · 0.5.2 candidate (release verification pending). Follow the documentation at the corresponding tag for v0.5.0.**
 
-Manage SMS on a supported mobile FRITZ!Box through Home Assistant. Read the journal on demand, search messages, send with explicit consent, selectively delete up to ten messages and use native Notify with a fixed authorized recipient.
+Manage SMS on a supported mobile FRITZ!Box through Home Assistant. Read the journal when opening the admin dashboard and refresh on demand, search messages, send with explicit consent, selectively delete up to ten messages and use native Notify with a fixed authorized recipient.
 
-The stable version was physically tested on FRITZ!Box 6850 LTE with FRITZ!OS 8.25 and Raspberry Pi 4 running Core 2026.12.4. Other combinations are unverified. The stable native menus support Italian and English; its panel is Italian. The development panel follows the HA user language with English fallback. Q01 durable quota v5 and Q02 optional polling are under development. Verified elapsed reservation age survives reboots; unknown downtime earns no quota credit. Hourly-only legacy ledgers use a 24-hour progressive transition at 5/hour and the daily ceiling on known reservations. An active v3 hold becomes quota accounting for retained attempts and a bounded virtual debt for missing IDs at their minimum proven age. Unproven inherited v4 holds and legacy hourly holds remain in force. Polling observes incoming SMS in the background and emits an event for automations; it does not refresh the visible journal. Use **Load messages / Reload** to view the current journal. The integrated gate and hardware tests for incoming/unread direction, read side effects and authentication BlockTime remain outstanding.
+The stable version was physically tested on FRITZ!Box 6850 LTE with FRITZ!OS 8.25 and Raspberry Pi 4 running Core 2026.12.4. Other combinations are unverified. The stable native menus support Italian and English; its panel is Italian and the quota is 1/minute, 5/hour. The development panel follows the HA user language with English fallback. Q01 durable quota v5 and Q02 optional polling are under development. Verified elapsed reservation age survives reboots; unknown downtime earns no quota credit. Hourly-only legacy ledgers use a 24-hour progressive transition at 5/hour and the daily ceiling on known reservations. An active v3 hold becomes quota accounting for retained attempts and a bounded virtual debt for missing IDs at their minimum proven age. Unproven inherited v4 holds and legacy hourly holds remain in force. The admin panel loads the journal once on foreground opening. Polling observes incoming SMS in the background and emits an event for automations; it does not refresh the visible journal. Use **Reload** afterward. Privacy expiry does not trigger a new read. Hardware checks for unread direction, read side effects and authentication BlockTime remain outstanding.
 
 ## FRITZ!Box models and verification status
 
@@ -36,6 +36,6 @@ If you find the project useful, consider giving it a ⭐ on [GitHub](https://git
 - [Security](docs/en/SECURITY.md)
 - [Historical LAB results (Italian)](docs/RAPPORTO-LAB.md), [RC1 (Italian)](docs/COLLAUDO-0.5.1-RC1-RASPBERRY.md), [CI](docs/CI.md), [changelog](CHANGELOG.md)
 
-Use a dedicated local router account and verified TLS certificate. Sending may incur SIM charges. Never automatically retry an uncertain outcome. Preserve the quota ledger and use an alternative channel for critical alarms. No cloud SMS account is required.
+Use a dedicated local router account and verified TLS certificate. On the tested firmware Settings permission also enables Telephony and Smart Home, so it is not SMS-only. Password and TOTP remain in local HA configuration; protect encrypted backups. SMS availability depends on the SIM and firmware, and outgoing text can be retained in HA automation traces or Recorder. Sending may incur SIM charges. Never automatically retry an uncertain outcome. Preserve the quota ledger. HA may silently skip unavailable Notify entities; ordinary quota exhaustion raises an error. Use an independent channel for critical alarms. No cloud SMS account is required.
 
-Independent project by Vittorio Zacca, coordinated by Dot. Apache-2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [technical references](REFERENCES.md).
+Independent project by Vittorio Zacca, coordinated by Dot; not affiliated with FRITZ!, Home Assistant, OpenAI or Anthropic. Apache-2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [technical references](REFERENCES.md).

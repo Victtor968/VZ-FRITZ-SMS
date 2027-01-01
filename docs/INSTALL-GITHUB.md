@@ -15,14 +15,14 @@ Stabile: v0.5.0; RC1: v0.5.1-rc.1; candidato: 0.5.2. Il collaudo documentato sot
 1. Apri le **Releases** del repository pubblico VZ-FRITZ-SMS e scegli `v0.5.0`. Scarica `VZ-FRITZ-SMS-0.5.0.zip` e `SHA256SUMS-0.5.0.txt`. Non scaricare copie da fonti non fidate.
 2. Verifica l'hash del ZIP. Su macOS: `shasum -a 256 -c SHA256SUMS-0.5.0.txt`; su Linux: `sha256sum -c SHA256SUMS-0.5.0.txt`. Su Windows PowerShell: `Get-FileHash VZ-FRITZ-SMS-0.5.0.zip -Algorithm SHA256` e confronta con il file. Se non coincide, interrompi.
 3. Estrai l'archivio; copia la directory `custom_components/vz_fritz_sms` nella directory di configurazione HA, creando `custom_components` se non esiste. Il file deve trovarsi in `<config>/custom_components/vz_fritz_sms/manifest.json`, senza cartelle duplicate. Non copiare test, immagini del manuale o credenziali.
-4. In Impostazioni → Strumenti → YAML, verifica configurazione e riavvia soltanto Home Assistant se nessuna attività importante è in esecuzione. Attendi avvio completo.
+4. In Strumenti per sviluppatori → YAML, verifica configurazione e riavvia soltanto Home Assistant se nessuna attività importante è in esecuzione. Attendi avvio completo.
 5. Impostazioni → Dispositivi e servizi → Aggiungi integrazione, cerca VZ FRITZ!Box SMS (LAB). Segui la [guida](Manuale.md) per configurare router, credenziali e sola lettura. Non attivare invio o cancellazione prima della verifica del registro.
 
 Non è attestata qui la presenza nel catalogo ufficiale HACS; questa procedura manuale non richiede HACS. Il gate ZIP v0.5.0 è documentato sotto.
 
 ## Aggiornamento
 
-Disabilita tutte le funzioni mutative (disabilitare invio revoca la verifica: per riattivarlo occorre un nuovo test esplicito, potenzialmente a pagamento), verifica che non ci siano operazioni pendenti, esegui il backup e conserva in modo coerente database e marker quota/eliminazione. Segui [ripristino quota](ROLLBACK-QUOTA-SMS.md) prima di sostituire i file. Non cancellare o manipolare i ledger; in caso di storico incompleto o quota effettivamente esaurita, rispetta l’attesa indicata dal sistema. La transizione v5 da storico solo orario applica 5/ora per 24 ore verificate e il tetto giornaliero sui tentativi noti. Dopo il riavvio prova prima la sola lettura. Ripristina solo i consensi effettivamente desiderati dopo aver verificato il sistema.
+Prima di sostituire i file, sospendi automazioni e azioni SMS e attendi tutte le operazioni in corso; verifica di poter fermare Core in sicurezza. Esegui un backup verificato; con Core fermo conserva insieme `.storage/vz_fritz_sms_attempts.sqlite3`, `.storage/vz_fritz_sms_delete.sqlite3` e i relativi file `.initialized` ed eventuali `-journal`. In un aggiornamento ordinario in-place non modificare consensi e destinatario: disabilitare l’invio nell’integrazione revoca la verifica e richiede un nuovo test. Per un rollback o se non puoi impedire altre operazioni, disabilita le funzioni mutative e segui la procedura specifica. Segui [ripristino quota](ROLLBACK-QUOTA-SMS.md) prima di sostituire i file. Non cancellare o manipolare i ledger; in caso di storico incompleto o quota effettivamente esaurita, rispetta l’attesa indicata dal sistema. La transizione v5 da storico solo orario applica 5/ora per 24 ore verificate e il tetto giornaliero sui tentativi noti. Dopo il riavvio prova prima la sola lettura. Riattiva le automazioni solo dopo aver verificato il sistema. La verifica del destinatario resta valida se configurazione e credenziali sono invariate e valide.
 
 Dopo il riavvio completo ricarica completamente il browser, anche su iPhone. Se la plancia è ancora vecchia, chiudi le schede HA e svuota la cache del sito. Verifica che il pacchetto di sviluppo includa tutti i file del [componente](INVENTARIO-COMPONENTE.md), in particolare i tre moduli JS. Non mescolare file di versioni diverse.
 
@@ -32,7 +32,7 @@ Se hai già HACS, apri HACS → menu → Repository personalizzati, inserisci l�
 
 ## Disinstallazione
 
-Disabilita polling e funzioni mutative, attendi il termine delle operazioni, rimuovi l’integrazione da Dispositivi e servizi, elimina la cartella del componente (oppure rimuovila da HACS), riavvia e ricarica il browser. Rimuovi eventuali automazioni e package demo. I ledger in .storage possono restare: conservali con marker e journal SQLite per non perdere la storia della quota. Non cancellarli per sbloccare invii.
+Disabilita polling e funzioni mutative, attendi il termine delle operazioni, rimuovi l’integrazione da Dispositivi e servizi, elimina la cartella del componente (oppure rimuovila da HACS), riavvia e ricarica il browser. Rimuovi eventuali automazioni e package demo. I ledger in .storage possono restare: conservali con marker e journal SQLite per non perdere la storia della quota. Non cancellarli per sbloccare invii. Sul FRITZ!Box revoca o elimina l’utente dedicato se non serve più; i backup HA precedenti possono ancora contenere password e TOTP.
 
 ## Collaudo eseguito da repository pubblico il 1 gennaio 2027 · PASS
 

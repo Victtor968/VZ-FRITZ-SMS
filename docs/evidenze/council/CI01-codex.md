@@ -28,7 +28,7 @@ I due run GitHub Actions riportati in `CI01-EVIDENCE.txt` restituiscono esattame
 
 Lo scostamento effettivo è **2,53125 CSS px**, pari al 3,89% del limite.
 
-L'assertion che interrompe lo scenario si trova in [functional.mjs, riga 187](tests/browser/coverage/functional.mjs:187):
+L'assertion che interrompe lo scenario si trova in [functional.mjs, riga 187](../../../tests/browser/coverage/functional.mjs#L187):
 
 ```js
 assert.ok(dim.selection <= 65, JSON.stringify(dim));
@@ -54,7 +54,7 @@ Per attribuire con precisione il singolo ramo non coperto occorre il report Ista
 
 ### Localizzazione
 
-File [vz-sms-panel.js](custom_components/vz_fritz_sms/frontend/vz-sms-panel.js), costante `CSS`.
+File [vz-sms-panel.js](../../../custom_components/vz_fritz_sms/frontend/vz-sms-panel.js), costante `CSS`.
 
 | Riga | Simbolo | Ruolo |
 |---:|---|---|
@@ -179,7 +179,7 @@ Esiste anche una differenza documentata nella versione del motore.
 | LAB macOS | 159.0.8154.113 |
 | CI Ubuntu | 153.0.8010.12 |
 
-Fonte locale: [gate LAB](docs/evidenze/lab/9a0a596-dot-gate.json), `CI01-EVIDENCE.txt`.
+Fonte locale: [gate LAB](../lab/9a0a596-dot-gate.json), `CI01-EVIDENCE.txt`.
 
 Attribuire definitivamente il difetto a uno specifico font, al sistema operativo o alla versione Chromium richiede un confronto controllato.
 
@@ -341,7 +341,7 @@ Il gate esistente ha svolto correttamente la propria funzione quando è stato es
 
 Non dispongo di evidenze sufficienti per attribuire responsabilità individuali ai revisori.
 
-Fonti locali: [referto Codex](docs/evidenze/council/718ff00-codex.md), [referto Browser storico](docs/evidenze/council/718ff00-browser.md), [matrice LAB](docs/evidenze/lab/render-matrix.json), [rapporto LAB](docs/RAPPORTO-LAB.md).
+Fonti locali: [referto Codex](718ff00-codex.md), [referto Browser storico](718ff00-browser.md), [matrice LAB](../lab/render-matrix.json), [rapporto LAB](../../RAPPORTO-LAB.md).
 
 ## 8. Verdetto individuale
 

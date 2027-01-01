@@ -4,6 +4,6 @@ Durante lo studio del protocollo SMS del FRITZ!Box sono state consultate pubblic
 
 Il confronto testuale nella fase LAB ha esaminato 25 coppie di file Python senza rilevare sequenze identiche di almeno tre righe non vuote consecutive. È una misura limitata, non certificazione giuridica di indipendenza. Le differenze, i limiti e le prove del candidato VZ sono documentati nel [rapporto LAB](docs/RAPPORTO-LAB.md).
 
-Dipendenza runtime: [PyOTP 2.10.0](https://github.com/pyauth/pyotp), MIT, installata da Home Assistant; testo di licenza del pacchetto effettivamente verificato in [legal/PyOTP-MIT.txt](legal/PyOTP-MIT.txt). Strumenti di sviluppo, browser e test sono dipendenze esterne non incluse nello ZIP dell'integrazione.
+Dipendenza runtime `pyotp>=2.10.0`: [PyOTP (versione 2.10.0 verificata nel LAB)](https://github.com/pyauth/pyotp), MIT, installata da Home Assistant; testo di licenza del pacchetto effettivamente verificato in [legal/PyOTP-MIT.txt](legal/PyOTP-MIT.txt). Strumenti di sviluppo, browser e test sono dipendenze esterne non incluse nello ZIP dell'integrazione.
 
 Riferimenti di piattaforma: [Home Assistant developer documentation](https://developers.home-assistant.io/), [FRITZ!Box 6850 LTE: conferma addizionale](https://uk.fritz.com/service/knowledge-base/dok/FRITZ-Box-6850-LTE/3282_Extra-confirmation-to-configure-certain-functions/), [Apache License 2.0](https://apache.org/licenses/LICENSE-2.0). I marchi dei prodotti appartengono ai rispettivi titolari; il progetto è indipendente.

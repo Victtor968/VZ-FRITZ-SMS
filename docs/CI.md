@@ -3,7 +3,7 @@
 Il workflow [Acceptance CI](../.github/workflows/acceptance.yml) esegue i test già presenti a ogni push e pull request verso main, e su richiesta manuale. Usa soltanto runner standard GitHub per repository pubblici; non usa credenziali del router, API a pagamento, cache persistenti o artifact storage. Se il repository diventa privato, i job non partono. Il codice della release 0.5.0 e il suo tag restano invariati.
 
 - Python + Core: runner ARM64 Ubuntu 24.04, immagine Core 2026.12.4 fissata al digest originale, container privo di rete e sorgente in sola lettura. Inventario completo Python e tutti e sette i runtime Core; fallisce con test mancanti, skip, esclusioni o copertura inferiore al 100%.
-- JavaScript: Ubuntu 24.04 x64, Node 25.5.0, lockfile npm e Chromium Playwright 1.63.0; frontend effettivo strumentato, adapter sintetico. Inventario completo e 100% richiesto separatamente per istruzioni, funzioni, rami e linee. Nessuna prova fisica iPhone in CI.
+- JavaScript: Ubuntu 24.04 x64 e macOS, Node 25.5.0, lockfile npm e Chromium Playwright 1.63.0; frontend effettivo strumentato, adapter sintetico. Inventario completo e 100% richiesto separatamente per istruzioni, funzioni, rami e linee. Nessuna prova fisica iPhone in CI.
 - Azioni ufficiali fissate a commit, token con sola lettura e nessun secret del progetto; risultati pubblici nei log e nei riepiloghi dei job.
 
 ## Prima esecuzione indipendente

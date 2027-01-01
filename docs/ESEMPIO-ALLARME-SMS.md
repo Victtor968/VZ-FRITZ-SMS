@@ -4,7 +4,7 @@ Nel laboratorio, il pulsante **Sirena dimostrativa SMS** rappresenta una entità
 
 ## Riprodurre il flusso
 
-1. Nel LAB impostare `sms_target` nel package sul singolo ID Notify verificato dell’integrazione. Il valore distribuito è vuoto. Dopo il caricamento attivare **Abilita invio SMS dimostrativo**, che torna spento a ogni avvio. Limitare il controllo dei due interruttori agli utenti autorizzati.
+1. Nel LAB impostare `sms_target` nel package sul singolo ID Notify verificato dell’integrazione. Il valore distribuito è vuoto. Dopo il caricamento attivare **Abilita invio SMS dimostrativo**, che torna spento a ogni avvio. Aprire Info e demo nella plancia e usare la sirena; l’interruttore separato di abilitazione è disponibile nelle entità HA del package. Gli utenti con permesso di controllo degli helper e dell’entità Notify possono consumare quota: non attivare il package in un ambiente condiviso senza valutare i permessi reali.
 2. Attivare la sirena virtuale. L'automazione si attiva e richiama Notify; solo il router sintetico riceve la richiesta.
 3. Consultare il registro e la traccia dell'automazione; uno stato della sirena ON non dimostra l'invio. L'accettazione del router non dimostra consegna al telefono.
 4. Disattivare la sirena. Non parte un secondo messaggio.

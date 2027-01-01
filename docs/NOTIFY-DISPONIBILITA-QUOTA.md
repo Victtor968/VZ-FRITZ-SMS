@@ -1,5 +1,7 @@
 # Disponibilità di Notify e attesa prudenziale
 
+[English](en/NOTIFY.md)
+
 ## Che cosa significa lo stato
 
 L'entità Notify è **indisponibile** quando l'integrazione sa di non poter inviare: attesa prudenziale dell'orologio in corso, registro quota illeggibile o mancante, profilo quota invalido, invio non verificato o disabilitato, credenziali revocate, conferma manuale dell’accesso richiesta dopo un POST autenticazione con SID zero e BlockTime positivo, configurazione in ricarica. Il latch riguarda soltanto l’accesso automatico: un errore in Riconfigura non sospende permanentemente le credenziali valide già salvate. La pausa temporanea BlockTime rimane rispettata. Se richiesto, completa il flusso di riautenticazione guidato; la diagnostica espone soltanto `login_confirmation_required` come booleano.
@@ -12,12 +14,12 @@ Con schema v5 un riavvio ordinario o una correzione del wall clock conserva la q
 
 ## Attenzione nelle automazioni
 
-Home Assistant **salta senza errore** le entità indisponibili: durante l'attesa `notify.send_message` termina senza eccezione, non contatta il router e non registra tentativi. Il messaggio non viene accodato né recuperato alla scadenza. Prima della correzione la stessa chiamata falliva con un errore.
+Home Assistant **salta senza errore** le entità indisponibili: durante l'attesa `notify.send_message` termina senza eccezione, non contatta il router e non registra tentativi. Il messaggio non viene accodato né recuperato alla scadenza. Se l’entità è disponibile ma la quota è esaurita, l’azione restituisce invece un errore: controlla la traccia dell’automazione. Lo stato `unknown` prima del primo invio Notify non significa indisponibilità.
 
-Per gli avvisi importanti controllare lo stato e prevedere un canale alternativo:
+Per gli avvisi importanti controllare lo stato e prevedere un canale realmente indipendente. L’esempio seguente mostra solo un avviso locale: non garantisce la consegna né sostituisce un canale indipendente. Sostituisci l’ID con quello effettivo della tua entità; un utente HA con permesso di controllo sull’entità può consumare la quota verso il destinatario fisso:
 
 ```yaml
-- if: "{{ states('notify.sms_fritz_box') in ['unavailable', 'unknown'] }}"
+- if: "{{ states.notify.sms_fritz_box is none or is_state('notify.sms_fritz_box', 'unavailable') }}"
   then:
     - action: persistent_notification.create
       data:
@@ -36,7 +38,7 @@ Per gli avvisi importanti controllare lo stato e prevedere un canale alternativo
 |---|---|
 | Caricamento o ricarica | Lettura prima dell'attivazione |
 | Esito di un invio Notify, manuale o di prova, anche fallito | Nuova lettura |
-| `vz_fritz_sms.delivery_status` (amministratore) | Nuova lettura |
+| `vz_fritz_sms.delivery_status` (amministratore, da Strumenti per sviluppatori; non per automazioni) | Nuova lettura |
 | Caricamento plancia amministrativa con Notify verificato | Nuova lettura, anche senza invio manuale |
 | Fine dell'attesa nota | Un solo timer rilegge il registro; una correzione wall clock sullo stesso boot conserva la scadenza monotona |
 

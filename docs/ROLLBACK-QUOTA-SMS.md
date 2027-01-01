@@ -11,7 +11,7 @@ Tutti i tentativi prenotati contano, inclusi quelli non iniziati e gli esiti inc
 
 ## Prima di aggiornare
 
-1. Disabilitare invio, invio manuale e cancellazione. Non eseguire operazioni pendenti. Disabilitare invio revoca la verifica: una successiva riattivazione richiede un test esplicito, potenzialmente a pagamento.
+1. Sospendere automazioni e operazioni SMS; attendere quelle in corso e fermare Core. In un aggiornamento in-place con configurazione invariata non serve revocare la verifica. Per rollback o quando non è possibile fermare le operazioni, disabilitare invio, manuale e cancellazione; la riattivazione dell’invio richiede un nuovo test esplicito.
 2. Effettuare e verificare un backup coerente di Home Assistant, dell'integrazione e dei file del registro di quota, incluso l'indicatore di inizializzazione e l'eventuale journal SQLite. Non copiare file SQLite in scrittura.
 3. Un registro v0/v1/v2 ha uno storico giornaliero incompleto. Per 24 ore di tempo monotono verificato valgono 1/min e 5/ora e il tetto giornaliero scelto sui tentativi noti. Il profilo completo subentra automaticamente. L'effettivo totale tra prima e dopo l'aggiornamento può superare il tetto giornaliero selezionato. Se la potatura precedente rende incerta anche l'ora, occorre un'ora senza invii. Un nuovo registro verificato può inviare subito.
 4. Il riavvio Core/host e le correzioni dell'orario non impongono una nuova attesa generale. L'età provata dei tentativi è conservata con checkpoint ogni cinque minuti durante l'attività di quota e allo spegnimento ordinato. Il tempo a macchina spenta o non registrato prima di un arresto improvviso non conta. Una precedente attesa v3 viene sostituita dalle normali finestre di quota calcolate sull’età minima dimostrabile delle prenotazioni. Gli ID mancanti (sequenza meno righe conservate) sono contabilizzati separatamente come debito virtuale, con al massimo 30 elementi nel calcolo. Il debito scade con il tempo monotono verificato. La migrazione v4 applica lo stesso trattamento quando i metadati provano il cutoff; altrimenti conserva l’attesa residua; una regressione monotona o un'identità di avvio non verificabile blocca l'invio senza countdown. I timestamp storici e gli esiti irrisolti sono conservati.
@@ -19,6 +19,8 @@ Tutti i tentativi prenotati contano, inclusi quelli non iniziati e gli esiti inc
 5. La lettura non richiede tale attesa. La plancia segnala l’attesa in minuti. Ricaricarla dopo la scadenza.
 
 ## Ripristino
+
+I file sono `.storage/vz_fritz_sms_attempts.sqlite3` e `.storage/vz_fritz_sms_delete.sqlite3`, rispettivi `.initialized` ed eventuali `-journal`. Se il registro è mancante, vuoto o corrotto, non esiste sblocco automatico. Arrestare Core, conservare tutti i file e ispezionare solo una copia con `PRAGMA quick_check`; usare assistenza se non è valido.
 
 Il codice v1/v2/v3/v4 rifiuta il registro v5. Non cancellare, ricreare o modificare la versione del database, né il marker di inizializzazione. Se entrambi spariscono durante l'esecuzione, l'istanza del registro globale si blocca in modo permanente fino al riavvio del processo. Un ripristino di configurazione non azzera il registro.
 
@@ -64,9 +66,7 @@ not certify delivery or prevent SIM charges.
 
 ### Upgrade and recovery
 
-1. Disable polling, sending, manual sending and deletion. Wait for in-flight
-   operations. Disabling sending revokes verification. Re-enabling requires a
-   new explicitly approved test SMS with possible SIM charges.
+1. Pause automations and SMS operations; wait for in-flight work and stop Core. An in-place update preserving configuration does not revoke verification. For rollback or if other operations cannot be prevented, disable sending, manual sending and deletion; re-enabling then requires an explicitly approved test SMS.
 2. With writes stopped, back up and verify Home Assistant, the entire component,
    both quota and deletion ledgers, initialization markers and SQLite journals.
    Preserve the current ledger and latest possible attempt. Do not copy
