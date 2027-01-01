@@ -6,13 +6,23 @@ si attiva con un listener di runtime e non richiede una prima lettura del
 registro durante il setup. Il controllo di accesso del setup preesistente resta
 in vigore.
 
-Il ciclo salta il lock I/O occupato o con richieste in coda. Lettura entro
-30 secondi e logout protetto entro il timeout di rete esistente di 15 secondi.
+Il ciclo salta il lock I/O occupato o con richieste in coda e cede la priorità
+dopo ogni richiesta del ciclo di lettura, effettuando il logout se dispone di SID.
+Il budget temporale complessivo è 45 secondi, 30 per lettura e 15 riservati al
+logout protetto. L'opzione di sistema HA che disabilita il polling sospende
+l'osservazione. Ogni ciclo effettua un login, fino a 96 al giorno a 15 minuti
+(48 a 30 minuti, 24 a 60); verificare il possibile effetto sul registro eventi
+del router durante il collaudo.
 Nessuna prenotazione quota, mutation SMS o conferma TOTP. La prima lettura
 stabilisce il riferimento, anche dopo reload. Errori di rete causano backoff
 fino a quattro ore e una nuova baseline; autenticazione respinta o BlockTime
-arrestano l'osservazione. Un BlockTime ricevuto dal polling è rispettato anche
-dopo reload nello stesso processo. Il cache HMAC volatile conserva fino a 1000
+arrestano l'osservazione con un warning fisso per arresto. Un BlockTime
+ricevuto durante una richiesta di accesso viene conservato nel processo;
+il setup dopo reload resta in attesa senza contattare il router prima della
+scadenza e poi esegue il normale controllo autenticato. Una durata malformata
+richiede un nuovo processo Core per recuperare la possibilità di verifica.
+La diagnosi espone solo codici di arresto (none, retired, block_time, capacity,
+auth, system_disabled). La cache HMAC volatile conserva fino a 1000
 identità osservate, comprese quelle scomparse dal registro. Alla saturazione
 l'osservazione si ferma fino a reload. Le letture oltre capacità restano errori
 e causano backoff.
@@ -25,7 +35,12 @@ Recorder. Il contenuto e le impronte non vengono esportati. Un riutilizzo
 UID con contenuto e timestamp identici è indistinguibile da un duplicato.
 Non è una garanzia di avviso per ogni SMS, né certifica consegna o stato letto
 firmware. La capacità e gli effetti della lettura su FRITZ!Box richiedono
-collaudo hardware autorizzato.
+collaudo hardware autorizzato. Esperimenti futuri sul 6850: ricevere un SMS
+nuovo senza leggerlo, confrontare status e direzione prima e dopo apertura nel
+pannello nativo e verificare se smsList modifica lo stato letto; inoltre
+verificare la risposta SID/BlockTime a credenziali errate, distinguendo il
+blocco temporaneo dalla revoca certa. Nessuna inferenza aggiuntiva di direzione
+o autenticazione è introdotta senza tali prove.
 
 ## English
 
@@ -33,7 +48,14 @@ Incoming SMS observation is initially off and requires read permission.
 Choose 15, 30 (recommended), or 60 minutes in native settings. Each successful
 cycle may emit at most one empty `vz_fritz_sms_incoming_observed` event after
 the baseline; event timing may be visible on the bus and retained by Recorder.
-The observation skips busy I/O, backs off after failures, and stops on auth,
-BlockTime or cache saturation. Reload establishes a new baseline. No SMS
-mutation, automatic send or delivery guarantee. Hardware effects remain
-unverified.
+The observation skips busy or queued I/O, yields after each read request,
+backs off after failures, and stops on auth, BlockTime or cache saturation.
+The total deadline is 45 seconds (30 read, 15 protected logout). HA system
+polling disable suspends observation. Reload establishes a new baseline;
+while a known BlockTime is active, setup defers its authentication check
+without requesting the router. A malformed duration requires a Core process
+restart. Each cycle logs in, up to 96 times daily at 15 minutes. Diagnostics
+expose bounded stop reason codes only. No SMS mutation, automatic send or
+delivery guarantee. Verify unread/new versus read direction, read side effects,
+router login log volume and invalid credentials with BlockTime on authorized
+hardware before enabling real observation.

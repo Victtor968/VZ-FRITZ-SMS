@@ -10,11 +10,11 @@
     "@Victtor968"
   ],
   "config_flow": true,
-  "documentation": "https://fritz.com/it-it/apps/knowledge-base/FRITZ-Box-6860-5G/4142_ricevere-e-inviare-sms-con-il-fritz-box",
+  "documentation": "https://github.com/Victtor968/VZ-FRITZ-SMS/blob/main/docs/Manuale.md",
   "integration_type": "device",
   "iot_class": "local_polling",
   "requirements": [
-    "pyotp>=2.10.0"
+    "pyotp==2.10.0"
   ],
   "version": "0.5.1"
 }

@@ -19,7 +19,7 @@ Gestisci gli SMS del tuo FRITZ!Box con connessione mobile direttamente da Home A
 - Lettura locale, elenco ricevuti/inviati, ricerca e dettaglio; gestione anche da telefono.
 - Invio manuale con anteprima e consenso esplicito, risposta solo a numeri internazionali verificati; Notify verso destinatario fisso configurato.
 - Cancellazione selettiva (sperimentale) fino a 10 SMS per operazione, con anteprima irreversibile, rilettura e stato confermato/incerto/rimanente. Nessuna cancellazione automatica; l'interfaccia del router non fornisce una garanzia atomica contro altri client.
-- Nessun polling automatico, fallback HTTP o retry automatico. HTTPS con pinning del certificato, account dedicato, PBKDF2 v2 e TOTP.
+- Osservazione automatica SMS facoltativa in sviluppo Q02, disattivata per impostazione iniziale, con lettura abilitata e intervalli 15/30/60 minuti. [Guida e limiti del polling](docs/POLLING-SMS-Q02.md). HTTPS con pinning del certificato, account dedicato, PBKDF2 v2 e TOTP. Nessun fallback HTTP o retry automatico degli invii.
 - Quota persistente: Prudente (1/min, 5/ora, 20/24h) o Domotica (1/min, 12/ora, 30/24h), finestre mobili; quarantena di 24 ore in caso di migrazione da registro preesistente, riavvio host o discontinuità dell'orologio. Limite conservativo di registro a 100; avviso da 90. Non è garanzia di gratuità; i costi dipendono dal piano SIM.
 
 ## Inizia qui

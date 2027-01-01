@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import timedelta
+from enum import StrEnum
 import hashlib
 import hmac
 import json
@@ -18,6 +19,15 @@ from .router import RouterError, RouterAuthError, RouterBlockTimeError
 _LOGGER = logging.getLogger(__name__)
 
 
+class PollStopReason(StrEnum):
+    NONE = "none"
+    RETIRED = "retired"
+    BLOCK_TIME = "block_time"
+    CAPACITY = "capacity"
+    AUTH = "auth"
+    SYSTEM_DISABLED = "system_disabled"
+
+
 class JournalPoller(DataUpdateCoordinator):
     def __init__(self, runtime, minutes):
         super().__init__(runtime.hass, _LOGGER, name=DOMAIN,
@@ -31,13 +41,19 @@ class JournalPoller(DataUpdateCoordinator):
         self.task = None
         self.remove_listener = None
         self.stopped = False
+        self.stop_reason = PollStopReason.NONE.value
         self.observation_status = "baseline"
 
     def start(self):
         self.remove_listener = self.async_add_listener(lambda: None)
 
-    def stop(self):
+    def stop(self, reason=PollStopReason.RETIRED):
+        if self.stopped:
+            return
         self.stopped = True
+        self.stop_reason = reason.value
+        if reason in (PollStopReason.BLOCK_TIME, PollStopReason.CAPACITY, PollStopReason.AUTH):
+            _LOGGER.warning("Automatic SMS observation stopped")
         self.observation_status = "stopped"
         self.seen = None
         if self.remove_listener is not None:
@@ -59,14 +75,21 @@ class JournalPoller(DataUpdateCoordinator):
         return result
 
     async def _async_update_data(self):
-        if self.stopped or time.monotonic() < self.runtime.hass.data[DOMAIN].get("poll_block_until",0):
+        if self.stopped or self.runtime.entry.pref_disable_polling:
+            return
+        if time.monotonic() < self.runtime.hass.data[DOMAIN].get("poll_block_until",0):
+            self.stop(PollStopReason.BLOCK_TIME)
             return
         self.task = asyncio.current_task()
         try:
             self.runtime.guard('read')
+            def revoke():
+                self.stop(PollStopReason.AUTH)
+                self.runtime.invalidate_auth(self.runtime.hass)
+
             messages = await self.runtime.client.poll_journal(
                 guard=lambda: self.runtime.guard('read'),
-                on_auth_error=lambda: self.runtime.invalidate_auth(self.runtime.hass))
+                on_auth_error=revoke)
             if messages is None:
                 return
             self.runtime.guard('read')
@@ -75,7 +98,7 @@ class JournalPoller(DataUpdateCoordinator):
                 self.seen = set()
             if len(self.seen | current) > 1000:
                 # A bounded cache cannot safely forget old identities.
-                self.stop()
+                self.stop(PollStopReason.CAPACITY)
                 return
             else:
                 changed = not self.baseline_needed and bool(current - self.seen)
@@ -86,10 +109,11 @@ class JournalPoller(DataUpdateCoordinator):
             self.observation_status = "observing"
             self.update_interval = self.period
         except RouterBlockTimeError as err:
-            self.runtime.hass.data[DOMAIN]["poll_block_until"] = time.monotonic() + err.seconds
-            self.stop()
+            state = self.runtime.hass.data[DOMAIN]
+            state["poll_block_until"] = max(state.get("poll_block_until", 0), time.monotonic() + err.seconds)
+            self.stop(PollStopReason.BLOCK_TIME)
         except RouterAuthError:
-            self.stop()
+            self.stop(PollStopReason.AUTH)
         except (RouterError, TimeoutError):
             self.baseline_needed = True
             self.observation_status = "stale"

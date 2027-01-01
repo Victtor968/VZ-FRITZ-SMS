@@ -38,9 +38,11 @@ Il [Council CI-01](COUNCIL-CI01.md) ha analizzato l'insufficiente diversità deg
 
 ## SMS-Q02 (sviluppo locale)
 
-Inventario previsto 330 scenari, inclusi tutti i 325 ID originali, e sette
-script runtime Core. Il gate resta integrale e richiede 100% statement e branch,
-zero esclusioni, 15 mutazioni (13 originali e due aggiunte) e il gate browser.
-Il manifest ammette pyotp >=2.10.0, mentre CI continua a verificare la versione
-effettiva 2.10.0 nell'immagine pinned. Il referto Q02 distingue l'esecuzione
-offline dal gate Docker, che in questa sessione è bloccato dal socket.
+Seconda iterazione: inventario di 344 scenari, inclusi tutti i 330 ID del
+candidato precedente, e sette script runtime Core. Il gate richiede 100%
+statement e branch, zero esclusioni, 19 mutazioni (15 precedenti e quattro
+nuove) e il gate browser. Il manifest fissa pyotp==2.10.0 alla versione
+effettivamente verificata dalla CI nell'immagine pinned. Qualsiasi aggiornamento
+di PyOTP richiede nuova verifica del contratto TOTP e della compatibilità Core;
+il pin ufficiale CI resta invariato. Il referto distingue l'esecuzione offline
+dal gate Docker, demandato a Dot per il vincolo sul socket.

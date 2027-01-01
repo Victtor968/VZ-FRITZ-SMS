@@ -60,8 +60,27 @@ def _serialized(method):
     @wraps(method)
     def locked(self, *args, **kwargs):
         with self._witness_lock:
+            try:
+                self._bind_lineage()
+            except (OSError, RuntimeError):
+                raise RouterError('Registro quota SMS non disponibile') from None
             return method(self, *args, **kwargs)
     return locked
+
+
+class _Lineage:
+    """Shared committed snapshots for one canonical file throughout Core lifetime."""
+
+    def __init__(self):
+        self.accepted = ()
+        self.observe_lock = threading.Lock()
+        self.commit_lock = threading.Lock()
+
+
+# One installation ledger in production. Keep its witness even across reloads
+# and object replacements; only a process restart loses this volatile state.
+_LINEAGES: dict[Path, _Lineage] = {}
+_LINEAGES_LOCK = threading.Lock()
 
 
 class AttemptBudget:
@@ -76,10 +95,18 @@ class AttemptBudget:
         self._integrity_lost=False
         self._schema_v3=False
         self._witness_lock=threading.RLock()
-        self._witness=None
+        self._lineage = None
         self._clock=time.time
         self._monotonic=time.monotonic
         self._boot_id=lambda:Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
+
+    def _bind_lineage(self):
+        # Resolve once on the SQLite worker, never during HA object setup.
+        if self._lineage is None:
+            self.path = self.path.resolve()
+            self.marker = self.path.with_name(self.path.name + '.initialized')
+            with _LINEAGES_LOCK:
+                self._lineage = _LINEAGES.setdefault(self.path, _Lineage())
 
     def _snapshot(self, conn, version):
         rows=conn.execute('SELECT id,at,state FROM attempts ORDER BY id').fetchall()
@@ -89,19 +116,35 @@ class AttemptBudget:
 
     def _observe(self, conn, version):
         snapshot=self._snapshot(conn,version)
-        if self._witness is not None and snapshot!=self._witness:
-            self._integrity_lost=True
-            raise RouterError('Integrità quota SMS compromessa: invio bloccato')
-        self._witness=snapshot
+        lineage = self._lineage
+        with lineage.observe_lock:
+            if lineage.accepted and snapshot not in lineage.accepted:
+                self._integrity_lost=True
+                raise RouterError('Integrità quota SMS compromessa: invio bloccato')
+            if not lineage.accepted:
+                lineage.accepted = (snapshot,)
 
     def _commit(self, conn):
         snapshot=self._snapshot(conn,conn.execute('PRAGMA user_version').fetchone()[0])
-        conn.commit()
-        self._witness=snapshot
+        lineage = self._lineage
+        # SQLite owns transaction ordering. Readers must remain able to observe
+        # the previous snapshot while COMMIT is waiting for their read lock.
+        with lineage.commit_lock:
+            with lineage.observe_lock:
+                previous = lineage.accepted
+                lineage.accepted = (*previous, snapshot)
+            try:
+                conn.commit()
+            except BaseException:
+                with lineage.observe_lock:
+                    lineage.accepted = previous
+                raise
+            with lineage.observe_lock:
+                lineage.accepted = (snapshot,)
 
     def _check_files(self) -> None:
         """Run before SQLite opens: it would discard a journal of a lost or empty DB."""
-        if self._track_integrity and self._initialized and not self.path.exists() and not self.marker.exists():
+        if self._track_integrity and (self._initialized or self._lineage.accepted) and not self.path.exists() and not self.marker.exists():
             self._integrity_lost=True
         if self._integrity_lost:
             raise RouterError('Integrità quota SMS compromessa: invio bloccato')
@@ -279,6 +322,7 @@ class AttemptBudget:
                     if version==0:conn.execute('PRAGMA user_version=1')
                     self._commit(conn);self._write_marker()
                     conn.execute('BEGIN IMMEDIATE');version=self._validate(conn)
+                    self._observe(conn,version)
                 now=self._clock();mono=self._monotonic()
                 if not math.isfinite(now) or not math.isfinite(mono) or now<0 or mono<0:
                     raise RouterError('Orologio quota SMS non valido')
@@ -345,7 +389,8 @@ class AttemptBudget:
             try:
                 if not fresh:conn.execute('BEGIN IMMEDIATE')
                 version=self._validate(conn)
-                self._observe(conn,version)
+                if not fresh:
+                    self._observe(conn,version)
                 now=self._clock();mono=self._monotonic()
                 if not math.isfinite(now) or not math.isfinite(mono) or now<0 or mono<0:
                     if fresh:self._commit(conn)

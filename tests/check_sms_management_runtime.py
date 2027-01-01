@@ -10,9 +10,16 @@ from tests.test_selective_delete import DeleteMock,row
 class ManagementMock(DeleteMock):
     def __init__(self):
         super().__init__()
+        self.after_request = None
         self.records=[dict(row(10),sender="+39000000001"),dict(row(11,"outgoing"),receiver=TARGET),row(12)]
     async def handle(self,request):
         d=dict(await request.post()) if request.method=="POST" else dict(request.query)
+        if request.path=="/data.lua" and d.get("page")=="smsList" and self.mode=="malformed_poll":
+            self.calls.append((request.path,d.copy()))
+            return web.json_response({"data": {}})
+        if request.path=="/login_sid.lua" and request.method=="GET" and d.get("version")=="2" and self.mode=="malformed_block":
+            self.calls.append((request.path,d.copy()))
+            return web.Response(text="<SessionInfo><BlockTime>invalid</BlockTime></SessionInfo>")
         if request.path=="/data.lua" and d.get("page")=="smsSendMsg":
             assert self.auth and d.get("sid")==SID
             if 'confirmed' in d:
@@ -22,7 +29,10 @@ class ManagementMock(DeleteMock):
             if 'second_apply' in d:
                 self.second=True;return web.json_response({"data":{"second_apply":"twofactor"}})
             return web.json_response({"data":{"new_uid":"42"}})
-        return await super().handle(request)
+        response = await super().handle(request)
+        if self.after_request is not None:
+            await self.after_request(request.path, d)
+        return response
 
 async def main():
   with tempfile.TemporaryDirectory() as root:

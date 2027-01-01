@@ -61,13 +61,17 @@ class PollingTests(RealCorePanelTests):
         with patch.object(runtime.client,"poll_journal",side_effect=RouterBlockTimeError("synthetic","600")):
             await poller.async_refresh()
         self.assertTrue(poller.stopped)
+        calls = len(self.mock.calls)
         await self.hass.config_entries.async_reload(self.entry.entry_id)
-        runtime = self.entry.runtime_data
-        poller = runtime.poller
+        self.assertEqual(len(self.mock.calls), calls)
+        self.assertEqual(self.entry.state.value, "setup_retry")
         with patch.object(runtime.client,"poll_journal") as call:
             await poller.async_refresh()
             call.assert_not_called()
         self.hass.data["vz_fritz_sms"].pop("poll_block_until")
+        await self.hass.config_entries.async_reload(self.entry.entry_id)
+        runtime = self.entry.runtime_data
+        poller = runtime.poller
         started = asyncio.Event()
         async def pending(**kwargs):
             started.set()
@@ -80,3 +84,312 @@ class PollingTests(RealCorePanelTests):
             await asyncio.gather(task,return_exceptions=True)
         self.assertTrue(poller.stopped)
         self.assertIsNone(poller.task)
+
+    async def test_native_invalid_setup_and_system_polling(self):
+        from tests.test_protocol import TARGET
+        options = self.hass.config_entries.options
+        form = await options.async_init(self.entry.entry_id)
+        fid = form["flow_id"]
+        await options.async_configure(fid, {"next_step_id": "settings"})
+        invalid = await options.async_configure(fid, {
+            "enable_read": False, "enable_send": True, "target": TARGET,
+            "poll_interval": "15"})
+        self.assertEqual(invalid["errors"]["poll_interval"], "invalid_poll_interval")
+        self.assertIsNone(self.entry.runtime_data.poller)
+        calls = len(self.mock.calls)
+        await self.set_options(poll_interval="invalid")
+        self.assertEqual(len(self.mock.calls), calls)
+        self.assertEqual(self.entry.state.value, "setup_retry")
+        await self.set_options(poll_interval="15")
+        await self.hass.config_entries.async_reload(self.entry.entry_id)
+        self.assertEqual(self.entry.state.value, "loaded")
+        poller = self.entry.runtime_data.poller
+        poller.remove_listener()
+        poller.remove_listener = None
+        poller.update_interval = timedelta(milliseconds=50)
+        done = asyncio.Event()
+        async def hook(path, data):
+            if data.get("page") == "smsList":
+                done.set()
+        self.mock.after_request = hook
+        poller.start()
+        async with asyncio.timeout(5):
+            await done.wait()
+        async with asyncio.timeout(5):
+            while poller.observation_status != "observing":
+                await asyncio.sleep(.01)
+        self.hass.config_entries.async_update_entry(self.entry, pref_disable_polling=True)
+        await self.hass.config_entries.async_reload(self.entry.entry_id)
+        new = self.entry.runtime_data.poller
+        new.remove_listener()
+        new.remove_listener = None
+        new.update_interval = timedelta(milliseconds=50)
+        done.clear()
+        new.start()
+        await asyncio.sleep(1.2)
+        self.assertFalse(done.is_set())
+        await new.async_refresh()
+        self.assertFalse(done.is_set())
+        from custom_components.vz_fritz_sms.diagnostics import async_get_config_entry_diagnostics
+        diag = await async_get_config_entry_diagnostics(self.hass, self.entry)
+        self.assertFalse(diag["polling_active"])
+        self.assertEqual(diag["polling_stop_reason"], "system_disabled")
+
+    async def test_native_malformed_auth_and_overflow(self):
+        from custom_components.vz_fritz_sms.diagnostics import async_get_config_entry_diagnostics
+        await self.set_options(poll_interval="15")
+        poller = self.entry.runtime_data.poller
+        self.mock.mode = "malformed_poll"
+        await poller.async_refresh()
+        self.assertEqual(poller.observation_status, "stale")
+        self.assertEqual(poller.update_interval, timedelta(minutes=30))
+        self.assertFalse(self.mock.auth)
+        for _ in range(5):
+            calls = len(self.mock.calls)
+            await poller.async_refresh()
+            self.assertEqual(sum(data.get("page") == "smsList" for _, data in self.mock.calls[calls:]), 1)
+        self.assertEqual(poller.update_interval, timedelta(hours=4))
+        self.mock.mode = "normal"
+        for batch in range(10):
+            self.mock.records = [{"uid": batch*100+i+1, "direction": "incoming",
+                                  "text": "synthetic"} for i in range(100)]
+            await poller.async_refresh()
+        self.assertFalse(poller.stopped)
+        self.mock.records = [{"uid": 1001, "direction": "incoming", "text": "synthetic"}]
+        with self.assertLogs("custom_components.vz_fritz_sms.polling", "WARNING") as logs:
+            await poller.async_refresh()
+            await poller.async_refresh()
+        self.assertEqual(len(logs.records), 1)
+        self.assertTrue(poller.stopped)
+        self.assertEqual(poller.stop_reason, "capacity")
+        diag = await async_get_config_entry_diagnostics(self.hass, self.entry)
+        self.assertEqual(diag["polling_stop_reason"], "capacity")
+        self.assertFalse(diag["polling_active"])
+        await self.set_options(verified_send=True, enable_delete=True, enable_manual_send=True)
+        poller = self.entry.runtime_data.poller
+        self.mock.mode = "bad_login"
+        await poller.async_refresh()
+        self.assertTrue(poller.stopped)
+        self.assertEqual(poller.stop_reason, "auth")
+        self.assertFalse(poller.runtime.is_current())
+        self.assertFalse(self.entry.options["verified_send"])
+        self.assertFalse(self.entry.options["enable_delete"])
+        self.assertFalse(self.entry.options["enable_manual_send"])
+        self.assertFalse(self.mock.auth)
+
+    async def test_native_uid_reuse_and_flags(self):
+        await self.set_options(poll_interval="15")
+        poller = self.entry.runtime_data.poller
+        events = []
+        self.addCleanup(self.hass.bus.async_listen("vz_fritz_sms_incoming_observed", events.append))
+        self.mock.records = [{"uid": 1, "direction": "incoming", "text": "CANARY_A", "status": 6}]
+        await poller.async_refresh()
+        self.mock.records[0]["status"] = 5
+        await poller.async_refresh()
+        await self.hass.async_block_till_done()
+        self.assertEqual(events, [])
+        self.mock.records[0]["text"] = "CANARY_B"
+        await poller.async_refresh()
+        await self.hass.async_block_till_done()
+        self.assertEqual([event.data for event in events], [{}])
+        self.assertFalse(poller.runtime.budget.path.exists())
+        self.assertEqual(self.mock.sends, [])
+        self.assertEqual(self.mock.deletes, [])
+
+    async def test_native_blocktime_and_setup_deferral(self):
+        from custom_components.vz_fritz_sms.diagnostics import async_get_config_entry_diagnostics
+        await self.set_options(poll_interval="15")
+        for mode, foreground in (("blocked", True), ("malformed_block", False), ("blocked", False)):
+            poller = self.entry.runtime_data.poller
+            self.mock.mode = mode
+            if foreground:
+                with self.assertRaises(RouterBlockTimeError):
+                    await poller.runtime.client.read_journal()
+                calls = len(self.mock.calls)
+                await poller.async_refresh()
+                self.assertEqual(len(self.mock.calls), calls)
+            else:
+                await poller.async_refresh()
+            self.assertEqual(poller.stop_reason, "block_time")
+            diag = await async_get_config_entry_diagnostics(self.hass, self.entry)
+            self.assertFalse(diag["polling_active"])
+            self.assertEqual(diag["polling_stop_reason"], "block_time")
+            calls = len(self.mock.calls)
+            await self.hass.config_entries.async_reload(self.entry.entry_id)
+            self.assertEqual(len(self.mock.calls), calls)
+            self.assertEqual(self.entry.state.value, "setup_retry")
+            self.hass.data["vz_fritz_sms"]["poll_block_until"] = 0
+            self.mock.mode = "normal"
+            await self.hass.config_entries.async_reload(self.entry.entry_id)
+            self.assertEqual(self.entry.state.value, "loaded")
+
+    async def test_native_queued_foreground_and_http_cancellation(self):
+        await self.set_options(poll_interval="15")
+        poller = self.entry.runtime_data.poller
+        client = poller.runtime.client
+        started = asyncio.Event()
+        release = asyncio.Event()
+        async def hook(path, data):
+            if path == "/twofactor.lua":
+                started.set()
+                await release.wait()
+        self.mock.after_request = hook
+        task = asyncio.create_task(poller.async_refresh())
+        async with asyncio.timeout(5):
+            await started.wait()
+        # A foreground operation queues during an actual TLS request.
+        from tests.test_protocol import TARGET
+        budget = poller.runtime.budget
+        foreground = asyncio.create_task(client.send_sms(
+            TARGET, "LAB", reserve=budget.reserve, settle=budget.settle))
+        await asyncio.sleep(0)
+        first = len(self.mock.calls)
+        release.set()
+        await asyncio.gather(task, foreground)
+        # The poll logs out immediately after the delayed OTP info. The
+        # subsequent journal read for the foreground send is expected.
+        tail = self.mock.calls[first:]
+        logout = next(i for i, (_, data) in enumerate(tail) if data.get("logout") == "1")
+        self.assertFalse(any(data.get("page") == "smsList" for _, data in tail[:logout]))
+        self.assertEqual(len(self.mock.sends), 1)
+        self.assertEqual(poller.update_interval, timedelta(minutes=15))
+        self.assertFalse(self.mock.auth)
+        started.clear()
+        release.clear()
+        task = asyncio.create_task(poller.async_refresh())
+        async with asyncio.timeout(5):
+            await started.wait()
+        try:
+            task.cancel()
+            result = await asyncio.gather(task, return_exceptions=True)
+            self.assertIsInstance(result[0], asyncio.CancelledError)
+            self.assertFalse(client._lock.locked())
+            self.assertFalse(self.mock.auth)
+        finally:
+            release.set()
+
+    async def test_native_total_timeout_and_cancel_during_logout(self):
+        await self.set_options(poll_interval="15")
+        poller = self.entry.runtime_data.poller
+        client = poller.runtime.client
+        started = asyncio.Event()
+        release = asyncio.Event()
+        async def hook(path, data):
+            if data.get("page") == "smsList":
+                started.set()
+                await release.wait()
+        self.mock.after_request = hook
+        # Scale the production timeout to avoid a 30-second test. The actual
+        # stalled HTTP request and protected logout still run against TLS.
+        from custom_components.vz_fritz_sms.router import POLL_READ_TIMEOUT, POLL_LOGOUT_TIMEOUT
+        self.assertEqual((POLL_READ_TIMEOUT, POLL_LOGOUT_TIMEOUT), (30, 15))
+        with patch("custom_components.vz_fritz_sms.router.POLL_READ_TIMEOUT", 1):
+            try:
+                async with asyncio.timeout(5):
+                    await poller.async_refresh()
+                self.assertTrue(started.is_set())
+                self.assertEqual(poller.observation_status, "stale")
+                self.assertFalse(client._lock.locked())
+                self.assertFalse(self.mock.auth)
+            finally:
+                release.set()
+        started.clear()
+        release.clear()
+        async def logout_hook(path, data):
+            if data.get("logout") == "1":
+                started.set()
+                await release.wait()
+        self.mock.after_request = logout_hook
+        task = asyncio.create_task(poller.async_refresh())
+        try:
+            async with asyncio.timeout(5):
+                await started.wait()
+            task.cancel()
+            await asyncio.sleep(0)
+            self.assertTrue(client._lock.locked())
+            self.assertFalse(task.done())
+        finally:
+            release.set()
+            result = await asyncio.gather(task, return_exceptions=True)
+        self.assertIsInstance(result[0], asyncio.CancelledError)
+        self.assertFalse(client._lock.locked())
+        self.assertFalse(self.mock.auth)
+
+        started.clear()
+        release.clear()
+        with patch("custom_components.vz_fritz_sms.router.POLL_LOGOUT_TIMEOUT", 0.1):
+            try:
+                async with asyncio.timeout(5):
+                    await poller.async_refresh()
+                self.assertTrue(started.is_set())
+                self.assertEqual(poller.observation_status, "stale")
+                self.assertFalse(client._lock.locked())
+                self.assertIsNone(client._sid)
+            finally:
+                release.set()
+        async with asyncio.timeout(5):
+            while self.mock.auth:
+                await asyncio.sleep(.01)
+
+    async def test_native_queued_before_lock_acquisition_and_legacy_lock(self):
+        await self.set_options(poll_interval="15")
+        poller = self.entry.runtime_data.poller
+        client = poller.runtime.client
+        # Both the production lock and explicitly supplied asyncio.Lock
+        # must preserve the queued client's priority in the unlock gap.
+        for lock in (client._lock, asyncio.Lock()):
+            client._lock = lock
+            await lock.acquire()
+            foreground = asyncio.create_task(client.check())
+            await asyncio.sleep(0)
+            lock.release()
+            calls = len(self.mock.calls)
+            self.assertIsNone(await client.poll_journal(
+                guard=lambda: None, on_auth_error=lambda: self.fail("unexpected auth failure")))
+            self.assertEqual(len(self.mock.calls), calls)
+            await foreground
+            self.assertFalse(self.mock.auth)
+            await poller.async_refresh()
+            self.assertEqual(poller.observation_status, "observing")
+
+        # A cancelled legacy waiter cannot cause a false skip. Exercise the
+        # actual poll after cancellation, before the waiter task resumes.
+        await client._lock.acquire()
+        waiter = asyncio.create_task(client._lock.acquire())
+        await asyncio.sleep(0)
+        waiter.cancel()
+        client._lock.release()
+        result = await client.poll_journal(guard=lambda: None, on_auth_error=lambda: None)
+        await asyncio.gather(waiter, return_exceptions=True)
+        self.assertIsInstance(result, list)
+        self.assertFalse(self.mock.auth)
+
+    async def test_native_blocktime_arrives_while_setup_queued(self):
+        await self.set_options(poll_interval="15")
+        client = self.entry.runtime_data.client
+        started = asyncio.Event()
+        release = asyncio.Event()
+        self.mock.mode = "blocked"
+        async def hook(path, data):
+            if path == "/login_sid.lua" and data.get("version") == "2":
+                started.set()
+                await release.wait()
+        self.mock.after_request = hook
+        before = len(self.mock.calls)
+        foreground = asyncio.create_task(client.read_journal())
+        reload_task = None
+        try:
+            async with asyncio.timeout(5):
+                await started.wait()
+                reload_task = asyncio.create_task(self.hass.config_entries.async_reload(self.entry.entry_id))
+                while not client._lock.pending:
+                    await asyncio.sleep(.01)
+        finally:
+            release.set()
+            result = await asyncio.gather(foreground, return_exceptions=True)
+            if reload_task is not None:
+                await reload_task
+        self.assertIsInstance(result[0], RouterBlockTimeError)
+        self.assertEqual(self.entry.state.value, "setup_retry")
+        self.assertEqual(len(self.mock.calls), before + 1)
+        self.assertFalse(client._lock.locked())

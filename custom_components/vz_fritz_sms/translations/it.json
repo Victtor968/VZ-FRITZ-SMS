@@ -1,4 +1,9 @@
 {
+  "exceptions": {
+    "poll_block_time": {
+      "message": "Accesso al router temporaneamente bloccato."
+    }
+  },
   "config": {
     "step": {
       "user": {
@@ -195,7 +200,7 @@
       "test_not_started_quota_store": "Test non iniziato: nessun SMS inviato. Il registro locale della quota non è disponibile o non è valido.",
       "test_not_started_previous_changed": "Test non iniziato: nessun SMS inviato. L’esito precedente è cambiato: riapri la verifica e ricontrollalo.",
       "invalid_quota_profile": "Seleziona un profilo quota valido.",
-      "invalid_poll_interval": "Seleziona un intervallo valido."
+      "invalid_poll_interval": "Seleziona un intervallo valido e abilita la lettura per attivare il polling."
     },
     "abort": {
       "journal_closed": "Registro chiuso, nessun testo salvato.",

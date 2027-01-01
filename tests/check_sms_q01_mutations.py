@@ -21,19 +21,24 @@ def run_tests(names, boot_override):
         return unittest.TextTestRunner(verbosity=1).run(suite)
 
 
+def install_import_only_stubs():
+    # Prevent importing HA's initializer. Empty HTTP and TOTP modules
+    # deliberately expose no API, so accidental transport use fails.
+    package_name = "custom_components.vz_fritz_sms"
+    package = types.ModuleType(package_name)
+    package.__path__ = [str(Path.cwd() / "custom_components/vz_fritz_sms")]
+    sys.modules[package_name] = package
+    for name in ("aiohttp", "pyotp"):
+        sys.modules[name] = types.ModuleType(name)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline-import-only", action="store_true")
     args = parser.parse_args()
     package_name = "custom_components.vz_fritz_sms"
     if args.offline_import_only:
-        # Prevent importing HA's initializer. Empty HTTP and TOTP modules
-        # deliberately expose no API, so accidental transport use fails.
-        package = types.ModuleType(package_name)
-        package.__path__ = [str(Path.cwd() / "custom_components/vz_fritz_sms")]
-        sys.modules[package_name] = package
-        for name in ("aiohttp", "pyotp"):
-            sys.modules[name] = types.ModuleType(name)
+        install_import_only_stubs()
 
     router = importlib.import_module(package_name + ".router")
     budget = importlib.import_module(package_name + ".budget")
@@ -89,11 +94,24 @@ def main():
          "tests.test_reservation_policy.ReservationPolicy.test_cancelled_invalid_reservation_never_settles_another_id"),
     )
     additional += (
-        (budget, "AttemptBudget", "_observe", "snapshot!=self._witness",
+        (budget, "AttemptBudget", "_observe", "snapshot not in lineage.accepted",
          "False", "tests.test_clock_guard.ClockGuard.test_hot_restore_state_regression_blocks_settlement"),
+        (budget, "AttemptBudget", "_bind_lineage", "_LINEAGES.setdefault(self.path, _Lineage())",
+         "_Lineage()", "tests.test_clock_guard.ClockGuard.test_shared_hot_restore_and_external_write"),
+        (budget, "AttemptBudget", "_commit", "lineage.accepted = previous",
+         "pass", "tests.test_clock_guard.ClockGuard.test_shared_failed_commit_does_not_publish_snapshot"),
         (budget, "AttemptBudget", "_guard_clock", "hold if mono<hold else 0",
          "mono+_CLOCK_HOLD", "tests.test_clock_guard.ClockGuard.test_forward_jump_during_hold_restarts_the_hold"),
     )
+    if not args.offline_import_only:
+        polling = importlib.import_module(package_name + ".polling")
+        additional += (
+            (router, "RouterClient", "_io_queued", "return bool(self._lock.pending)",
+             "return False", "tests.test_polling_q02.PollingTests.test_native_queued_foreground_and_http_cancellation"),
+            (polling, "JournalPoller", "fingerprints",
+             "identity.append(next(item[k] for k in ('text','message','body','content') if k in item))",
+             "pass", "tests.test_polling_q02.PollingTests.test_native_uid_reuse_and_flags"),
+        )
     cases = [(*case, test) for case in mutations] + [(*case[:5], [case[5]]) for case in additional]
     for module, cls, method, before, after, selected in cases:
         source = Path(module.__file__).read_text()

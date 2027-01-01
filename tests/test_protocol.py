@@ -141,6 +141,42 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.mock.sends, ["LAB"])
         self.assertEqual(sum("apply" in d for _, d in self.mock.calls), 1)
 
+    async def test_independent_clients_forced_winners_and_repeated_race(self):
+        other = RouterClient(self.base, self.pin, "synthetic", PASSWORD, SECRET, self.session)
+        ledger = AttemptBudget(self.budget.path.parent / "." / self.budget.path.name)
+        ledger._clock = ledger._monotonic = lambda: self.now
+        ledger._boot_id = self.budget._boot_id
+        await self.budget.reserve()
+        async def send(client, budget, reserve):
+            return await client.send_sms(TARGET, "LAB", reserve=reserve, settle=budget.settle)
+        for winner in (0, 1, None, None, None, None):
+            self.now += 86400
+            before = len(self.mock.sends)
+            reserved = asyncio.Event()
+            budgets = (self.budget, ledger)
+            clients = (self.client, other)
+            def reserve_for(index):
+                async def reserve(expected=None):
+                    if winner is not None and index != winner:
+                        await reserved.wait()
+                    try:
+                        return await budgets[index].reserve(expected)
+                    finally:
+                        if index == winner:
+                            reserved.set()
+                return reserve
+            results = await asyncio.gather(
+                *(send(client, budget, reserve_for(index))
+                  for index, (client, budget) in enumerate(zip(clients, budgets))),
+                return_exceptions=True)
+            self.assertEqual(sum(result is None for result in results), 1)
+            errors = [result for result in results if isinstance(result, SendPreflightError)]
+            self.assertEqual([err.reason for err in errors], ["quota"])
+            if winner is not None:
+                self.assertIsNone(results[winner])
+            self.assertEqual(len(self.mock.sends), before+1)
+            self.assertFalse(self.mock.auth)
+
     async def test_check_has_no_sms(self):
         await self.client.check(); self.assertEqual(self.mock.sends,[]); self.assertFalse(any(d.get('page') for _,d in self.mock.calls)); self.assertFalse(self.mock.auth)
     async def test_journal_preserves_both_messages_no_delete(self):

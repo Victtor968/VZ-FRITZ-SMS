@@ -1,5 +1,12 @@
 # Changelog
 
+## LAB · SMS-Q02 (sviluppo, gate da completare)
+
+- Quarantena monotona invariata durante correzioni dell'orologio sullo stesso boot. Testimone del ledger condiviso per percorso canonico e conservato nel processo Core.
+- Diagnosi esplicita di quota e disponibilità Notify, con esempio di canale alternativo.
+- Osservazione del registro opt-in, intervalli 15/30/60 minuti, priorità a operazioni foreground, arresto con motivo diagnostico e evento vuoto dopo baseline.
+- Nuove prove SQLite concorrenti, mock TLS e privacy, traduzioni native IT/EN. Il manifest richiede PyOTP 2.10.0, già fissata nel gate CI.
+
 ## LAB · SMS-Q01 Fase 2
 
 - Profili quota Prudente e Domotica con limite giornaliero mobile e conteggio di tutti i tentativi.

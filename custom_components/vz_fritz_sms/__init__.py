@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 
 from homeassistant.components.http import KEY_HASS_USER
 try:
@@ -22,7 +23,7 @@ import voluptuous as vol
 from .budget import AttemptBudget, DeletionLedger
 from .const import (DOMAIN, CONF_FINGERPRINT, CONF_ENABLE_READ, CONF_ENABLE_SEND, CONF_ENABLE_DELETE, CONF_ENABLE_MANUAL_SEND,
                     CONF_VERIFIED_SEND, SERVICE_STATUS, CONF_QUOTA_PROFILE, CONF_POLL_INTERVAL, POLL_INTERVALS)
-from .router import RouterClient, RouterError, RouterAuthError, SendPreflightError, validate_host, validate_pin, validate_target, validate_credentials, _finish_locked
+from .router import RouterClient, RouterIOLock, RouterError, RouterAuthError, SendPreflightError, validate_host, validate_pin, validate_target, validate_credentials, _finish_locked
 
 _LOGGER=logging.getLogger(__name__)
 PLATFORMS = [Platform.NOTIFY]
@@ -39,8 +40,17 @@ def create_client(hass: HomeAssistant, data: dict) -> RouterClient:
     try:
         host=validate_host(data[CONF_HOST]);pin=validate_pin(data[CONF_FINGERPRINT]);validate_credentials(data[CONF_USERNAME],data[CONF_PASSWORD],data[CONF_TOKEN])
     except (KeyError,TypeError,AttributeError):raise RouterError("Configurazione router non valida") from None
-    return RouterClient(f'https://{host}', pin, data[CONF_USERNAME], data[CONF_PASSWORD],
-                        data[CONF_TOKEN], async_get_clientsession(hass), lock=_state(hass)["io_lock"])
+    client = RouterClient(f'https://{host}', pin, data[CONF_USERNAME], data[CONF_PASSWORD],
+                          data[CONF_TOKEN], async_get_clientsession(hass), lock=_state(hass)["io_lock"])
+    _track_block_time(hass, client)
+    return client
+
+
+def _track_block_time(hass, client):
+    def remember(seconds):
+        state = _state(hass)
+        state["poll_block_until"] = max(state.get("poll_block_until", 0), time.monotonic() + seconds)
+    client.on_block_time = remember
 
 
 _AUTH_FIELDS=(CONF_HOST,CONF_FINGERPRINT,CONF_USERNAME,CONF_PASSWORD,CONF_TOKEN)
@@ -141,7 +151,7 @@ class Runtime:
             self._cancel_hold=None
 
     async def refresh_quota(self, _now=None) -> None:
-        """Recompute after setup, an outcome or the end of a hold; never periodic."""
+        """Recompute after setup, an outcome or a scheduled hold/store recheck."""
         if self._retired or not self.notify_entities:
             return
         previous=self.quota_status
@@ -286,7 +296,9 @@ async def _reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 def _state(hass: HomeAssistant) -> dict:
-    return hass.data.setdefault(DOMAIN, {'entries':{}, 'budget':AttemptBudget(hass.config.path('.storage', 'vz_fritz_sms_attempts.sqlite3')), 'delete_ledger':DeletionLedger(hass.config.path('.storage', 'vz_fritz_sms_delete.sqlite3')), 'io_lock':asyncio.Lock(), 'setup_lock':asyncio.Lock(), 'cleanup_pending':set()})
+    if DOMAIN not in hass.data:
+        hass.data[DOMAIN] = {'entries':{}, 'budget':AttemptBudget(hass.config.path('.storage', 'vz_fritz_sms_attempts.sqlite3')), 'delete_ledger':DeletionLedger(hass.config.path('.storage', 'vz_fritz_sms_delete.sqlite3')), 'io_lock':RouterIOLock(), 'setup_lock':asyncio.Lock(), 'cleanup_pending':set()}
+    return hass.data[DOMAIN]
 
 
 async def _manual_admin(hass: HomeAssistant, call: ServiceCall) -> None:
@@ -377,7 +389,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 client=create_client(hass,data_copy)
             except RouterAuthError:
                 raise RouterError("Configurazione locale non valida") from None
-            await client.check(on_auth_error=revoke_setup_auth)
+            def check_block_time():
+                if time.monotonic() < state.get("poll_block_until", 0):
+                    raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key="poll_block_time")
+            check_block_time()
+            _track_block_time(hass, client)
+            await client.check(on_auth_error=revoke_setup_auth, before_login=check_block_time)
         except RouterAuthError:
             if not attached() or not same_router_auth(data_copy,entry.data):
                 raise ConfigEntryNotReady('Credenziali SMS cambiate durante la verifica') from None

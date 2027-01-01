@@ -179,6 +179,14 @@ class BudgetTests(unittest.IsolatedAsyncioTestCase):
         await b.settle(await b.reserve(),'uncertain')
         with closing(sqlite3.connect(self.path)) as conn, conn:
             conn.execute('PRAGMA user_version=2')
+        # A live process must reject the downgrade. Model a historical v2
+        # installation at a distinct path, with the same rows and marker.
+        with self.assertRaises(RouterError):
+            await self.budget().status()
+        historical=self.path.with_name('historical-v2.db')
+        historical.write_bytes(self.path.read_bytes())
+        historical.with_name(historical.name+'.initialized').write_bytes(b.marker.read_bytes())
+        self.path=historical
         b=self.budget()
         original=await b.status()
         self.assertEqual(await b.clock_hold_seconds(),86400)

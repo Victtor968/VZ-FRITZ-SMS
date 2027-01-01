@@ -1,4 +1,9 @@
 {
+  "exceptions": {
+    "poll_block_time": {
+      "message": "Router access temporarily blocked."
+    }
+  },
   "config": {
     "step": {
       "user": {
@@ -195,7 +200,7 @@
       "test_not_started_quota_store": "Test not started: no SMS was sent. The local quota ledger is unavailable or invalid.",
       "test_not_started_previous_changed": "Test not started: no SMS was sent. The previous outcome changed: reopen verification and check it again.",
       "invalid_quota_profile": "Select a valid quota profile.",
-      "invalid_poll_interval": "Select a valid interval."
+      "invalid_poll_interval": "Select a valid interval and enable reading to activate polling."
     },
     "abort": {
       "journal_closed": "Journal closed, no text saved.",

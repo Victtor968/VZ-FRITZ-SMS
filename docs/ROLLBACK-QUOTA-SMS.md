@@ -14,7 +14,7 @@ Tutti i tentativi prenotati contano, inclusi quelli non iniziati e gli esiti inc
 1. Disabilitare invio, invio manuale e cancellazione. Non eseguire operazioni pendenti.
 2. Effettuare e verificare un backup coerente di Home Assistant, dell'integrazione e dei file del registro di quota, incluso l'indicatore di inizializzazione e l'eventuale journal SQLite. Non copiare file SQLite in scrittura.
 3. Ogni registro preesistente v0/v1/v2, anche vuoto, ha una finestra giornaliera ignota. La migrazione conserva ID ed esiti e avvia 24 ore di quarantena misurate dall’orologio monotono. Una nuova creazione verificata può inviare subito.
-4. Anche il riavvio host o una discontinuità dell'orologio impongono 24 ore intere di attesa. Ogni ulteriore discontinuità ricomincia l’attesa. È la soluzione conservativa adottata per evitare un rebase non dimostrato. Le righe precedenti restano fino al termine della quarantena, quindi possono uscire dalla quota alla successiva prenotazione. Il reload di HA con continuità verificata conserva la scadenza.
+4. Anche il riavvio host o una discontinuità dell'orologio impongono 24 ore intere di attesa. Durante una quarantena già attiva, una correzione del wall clock sullo stesso boot conserva la scadenza monotona; un nuovo boot o una regressione monotona ricomincia l’attesa. È la soluzione conservativa adottata per evitare un rebase non dimostrato. Le righe precedenti restano fino al termine della quarantena, quindi possono uscire dalla quota alla successiva prenotazione. Il reload di HA con continuità verificata conserva la scadenza.
 5. La lettura non richiede tale attesa. La plancia segnala l’attesa in minuti. Ricaricarla dopo la scadenza.
 
 ## Ripristino
@@ -33,13 +33,19 @@ Aggiornamento del 1 gennaio 2027: la migrazione con tre tentativi storici e l’
 ## SMS-Q02 (sviluppo)
 
 Il processo conserva un testimone volatile del ledger, composto dalla sequenza
-SQLite e da un digest di righe e guardia orologio. Le osservazioni e gli
-aggiornamenti sono serializzati e verificati prima di prenotazione e settlement.
-Il ripristino a caldo di uno storico precedente blocca le operazioni, anche se
-il file è formalmente valido. Il digest non viene esportato.
+SQLite e da un digest di righe e guardia orologio. Le istanze sul medesimo
+percorso canonico condividono il testimone per tutta la vita del processo Core.
+SQLite ordina le transazioni; il testimone pubblica solo gli snapshot prodotti
+dal processo, conservando quello precedente durante il commit e ripristinandolo
+se il commit fallisce. Il ripristino a caldo o una scrittura esterna incoerente
+bloccano le operazioni, anche con file formalmente valido. Il latch resta per
+l'istanza che rileva la manomissione. Il digest non viene esportato.
 
 Un ripristino integrale seguito da riavvio Core sullo stesso boot può risultare
 indistinguibile dal normale stato persistito. Il test di regressione documenta
-esplicitamente questa possibilità. Serve un testimone indipendente dal backup
+esplicitamente questa possibilità in un vero sottoprocesso Python, preservando
+file, marker, boot simulato e orologi. Una nuova istanza nel medesimo processo
+resta soggetta al testimone.
+Serve un testimone indipendente dal backup
 per una soluzione completa. Resta obbligatoria la procedura di attesa prudenziale
 di almeno 24 ore in caso di ripristino con storico incerto.

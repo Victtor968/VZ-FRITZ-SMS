@@ -54,6 +54,8 @@ class SendPreflightError(RouterError):
 # Conservative LAB threshold, not a firmware capacity guarantee.
 JOURNAL_THRESHOLD = 100
 REQUEST_TIMEOUT = 15
+POLL_READ_TIMEOUT = 30
+POLL_LOGOUT_TIMEOUT = 15
 # Six requests from apply through confirmed, allowing timeout rounding and slack.
 SEND_MARGIN = 6 * (REQUEST_TIMEOUT + 1) + 4
 DELETE_MARGIN = 2 * (REQUEST_TIMEOUT + 1) + 4  # delete and readback
@@ -264,6 +266,25 @@ async def _finish_locked(awaitable):
             break
     return task, interrupted
 
+class RouterIOLock(asyncio.Lock):
+    """Expose queued foreground requests without inspecting asyncio internals."""
+
+    def __init__(self):
+        super().__init__()
+        self.pending = 0
+
+    async def acquire(self):
+        self.pending += 1
+        try:
+            return await super().acquire()
+        finally:
+            self.pending -= 1
+
+
+class _PollYield(Exception):
+    """Foreground I/O is waiting; end the observation without backoff."""
+
+
 class RouterClient:
     def __init__(self, base: str, pin: bytes, username: str, password: str, secret: str, session: aiohttp.ClientSession, *, lock: asyncio.Lock | None = None):
         self.base=base.rstrip('/')
@@ -275,7 +296,8 @@ class RouterClient:
         self.otp=pyotp.TOTP(validate_credentials(username,password,secret))
         self.session=session
         self._sid=None
-        self._lock=lock if lock is not None else asyncio.Lock()
+        self.on_block_time = lambda seconds: None
+        self._lock=lock if lock is not None else RouterIOLock()
 
     async def _request(self, method: str, name: str, *, data=None, params=None, xml=False):
         try:
@@ -309,19 +331,25 @@ class RouterClient:
         except (ValueError,ET.ParseError,UnicodeError,RecursionError):
             raise RouterError('Risposta router non interpretabile') from None
 
-    async def _login(self,guard=lambda:None,authorize=None):
+    def _raise_block_time(self, message, value):
+        error = RouterBlockTimeError(message, value)
+        self.on_block_time(error.seconds)
+        raise error
+
+    async def _login(self,guard=lambda:None,authorize=None,*,after_challenge=lambda:None):
         await _permit(guard, authorize)
         self._sid=None
         tree=await self._request('GET','login_sid.lua',params={'version':'2'},xml=True)
         if tree.findtext('BlockTime','0')!='0':
-            raise RouterBlockTimeError('Router temporaneamente blocca gli accessi',tree.findtext('BlockTime','0'))
+            self._raise_block_time('Router temporaneamente blocca gli accessi',tree.findtext('BlockTime','0'))
+        after_challenge()
         challenge=tree.findtext('Challenge','')
         response=await asyncio.to_thread(challenge_response,challenge,self.password)
         await _permit(guard, authorize)
         tree=await self._request('POST','login_sid.lua',data={'version':'2','username':self.username,'response':response},xml=True)
         sid = tree.findtext('SID')
         if tree.findtext('BlockTime','0')!='0':
-            raise RouterBlockTimeError('Risposta di accesso non verificabile',tree.findtext('BlockTime','0'))
+            self._raise_block_time('Risposta di accesso non verificabile',tree.findtext('BlockTime','0'))
         if tree.tag != 'SessionInfo' or len(tree.findall('SID')) != 1:
             raise RouterError('Risposta di accesso non verificabile')
         if sid == '0000000000000000':
@@ -356,8 +384,9 @@ class RouterClient:
             raise RouterAuthError('Secondo fattore non configurato')
         return info
 
-    async def check(self,*,on_auth_error=lambda:None):
+    async def check(self,*,on_auth_error=lambda:None,before_login=lambda:None):
         async with self._lock:
+            before_login()
             try:
                 await self._login()
                 await self._otp_info()
@@ -396,26 +425,54 @@ class RouterClient:
                 raise oversize
             return msgs
 
+    def _io_queued(self):
+        if isinstance(self._lock, RouterIOLock):
+            return bool(self._lock.pending)
+        # Compatibility with an explicitly supplied standard asyncio.Lock.
+        waiters = getattr(self._lock, "_waiters", ())
+        return any(not waiter.cancelled() for waiter in (waiters or ()))
+
+    async def _poll_logout(self):
+        try:
+            async with asyncio.timeout(POLL_LOGOUT_TIMEOUT):
+                await self._logout()
+        except TimeoutError:
+            return False
+        return True
+
     async def poll_journal(self, *, guard, on_auth_error):
-        """Skip queued I/O; at most 30 seconds plus bounded protected logout."""
-        if self._lock.locked() or any(not waiter.cancelled() for waiter in (self._lock._waiters or ())):
+        """Skip queued I/O; 45s maximum (30s read + 15s protected logout)."""
+        if self._lock.locked() or self._io_queued():
             return None
+
+        def poll_guard():
+            guard()
+            if self._io_queued():
+                raise _PollYield
         async with self._lock:
             try:
-                async with asyncio.timeout(30):
-                    await self._login(guard)
-                    await self._otp_info(guard)
-                    guard()
+                async with asyncio.timeout(POLL_READ_TIMEOUT):
+                    await self._login(poll_guard, after_challenge=poll_guard)
+                    await self._otp_info(poll_guard)
+                    poll_guard()
                     reply=await self._post('data.lua',{'page':'smsList'})
+                    poll_guard()
                     try:
                         messages=journal_fields(reply['data']['smsListData']['messages'])
                     except (KeyError,TypeError):
                         raise RouterError('Registro SMS non disponibile') from None
+            except _PollYield:
+                return None
             except RouterAuthError:
                 on_auth_error()
                 raise
             finally:
-                await self._logout_locked()
+                task, interrupted = await _finish_locked(self._poll_logout())
+                cleanup_complete = task.result()
+                if interrupted is not None:
+                    raise interrupted
+            if not cleanup_complete:
+                raise TimeoutError
             guard()
             return messages
 
