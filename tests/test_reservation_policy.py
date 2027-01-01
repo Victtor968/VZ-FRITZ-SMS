@@ -19,6 +19,8 @@ class ReservationPolicy(unittest.IsolatedAsyncioTestCase):
         self.client = RouterClient.__new__(RouterClient)
         self.client._lock = asyncio.Lock()
         self.client._sid = None
+        # __new__ bypasses normal initialization; model its default no-op guard.
+        self.client.before_login = lambda: None
         self.client._login = self.unavailable
         self.logins = 0
 

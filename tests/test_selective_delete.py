@@ -228,7 +228,9 @@ class SelectiveDeleteTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_setup_check_auth_callback_precedes_cancelled_logout(self):
         reached=asyncio.Event();release=asyncio.Event();denied=[]
-        async def deny():raise __import__('custom_components.vz_fritz_sms.router',fromlist=['RouterAuthError']).RouterAuthError('synthetic denial')
+        async def deny(*, guard):
+            guard()
+            raise __import__('custom_components.vz_fritz_sms.router',fromlist=['RouterAuthError']).RouterAuthError('synthetic denial')
         async def pause_logout():reached.set();await release.wait()
         self.c._login=deny;self.c._logout=pause_logout
         task=asyncio.create_task(self.c.check(on_auth_error=lambda:denied.append(True)))
