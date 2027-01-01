@@ -106,3 +106,21 @@ jobs:
             cat "$RUNNER_TEMP/js-coverage.log"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Report uncovered code (without changing the gate)
+        if: always()
+        run: |
+          node - <<'JS'
+          const fs=require('node:fs');
+          const file='output/functional-coverage.json';
+          if(!fs.existsSync(file)){console.log('Full coverage file unavailable: execution did not reach a report.');process.exit(0);}
+          const report=JSON.parse(fs.readFileSync(file,'utf8'));
+          const results=JSON.parse(fs.readFileSync('output/functional-results.json','utf8'));
+          console.log(JSON.stringify({os:process.platform,browserVersion:results.browserVersion,scenarios:results.results.length},null,2));
+          let missing=0;
+          for(const [name,c] of Object.entries(report)){
+            for(const [id,count] of Object.entries(c.s)) if(count===0) {console.log(name,'statement',id,JSON.stringify(c.statementMap[id]));missing++;}
+            for(const [id,count] of Object.entries(c.f)) if(count===0) {console.log(name,'function',id,JSON.stringify(c.fnMap[id]));missing++;}
+            for(const [id,counts] of Object.entries(c.b)) counts.forEach((count,index)=>{if(count===0){console.log(name,'branch',id,index,JSON.stringify(c.branchMap[id].locations[index]));missing++;}});
+          }
+          console.log('Missing raw counters:',missing);
+          JS
